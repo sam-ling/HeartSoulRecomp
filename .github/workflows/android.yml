@@ -1,0 +1,107 @@
+name: Android APK
+
+# Builds the Android app on GitHub's machines, so nothing has to be installed
+# locally. Run it from the Actions tab ("Run workflow"); the APK is attached
+# to the run as an artifact.
+#
+# Two jobs, because the halves need different machines:
+#   data: the game data is built in the hns-port Docker image, which is arm64
+#         (port/build64.sh builds natively there), so it runs on an ARM runner.
+#   apk:  the Android NDK only ships for x86-64 Linux, so Gradle runs there,
+#         on the data and generated assets from the first job.
+#
+# Signing: with the repository secrets HNS_KEYSTORE_BASE64 (base64 of the
+# .jks), HNS_KEYSTORE_PASSWORD and HNS_KEY_PASSWORD (alias hns), it builds a
+# signed release APK, which installs over earlier builds signed with the same
+# key. Without them it builds a debug APK, signed with a throwaway key, so each
+# one must be installed fresh (uninstall first; back up the save).
+
+on:
+  workflow_dispatch:
+
+jobs:
+  data:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the Docker image
+        run: docker build -t hns-port port/docker
+
+      - name: Build the game data
+        run: port/android-data.sh
+
+      # Everything the build generated (assets, headers, the linked data
+      # objects), minus the intermediate objects the APK build does not read.
+      - name: Pack the generated files
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" .
+          git ls-files --others -z \
+            | grep -zv -e '^build/pc32/' -e '^build/pc64/' \
+            | tar --null -T - -czf generated.tar.gz
+
+      - name: Upload the generated files
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated
+          path: generated.tar.gz
+          retention-days: 1
+
+  apk:
+    needs: data
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Download the generated files
+        uses: actions/download-artifact@v4
+        with:
+          name: generated
+
+      - name: Unpack the generated files
+        run: tar -xzf generated.tar.gz && rm generated.tar.gz
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install the NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-34" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Set up the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.HNS_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.HNS_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.HNS_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            mkdir -p android/keystore
+            echo "$KEYSTORE_BASE64" | base64 -d > android/keystore/release.jks
+            {
+              echo "storeFile=keystore/release.jks"
+              echo "storePassword=$STORE_PASSWORD"
+              echo "keyAlias=hns"
+              echo "keyPassword=$KEY_PASSWORD"
+            } > android/keystore.properties
+            echo "BUILD_FLAGS=--release" >> "$GITHUB_ENV"
+          else
+            echo "No signing secrets: building a debug APK."
+          fi
+
+      - name: Build the APK
+        run: port/build-apk.sh $BUILD_FLAGS
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: heartsoul-apk
+          path: android/app/build/outputs/apk/*/*.apk
