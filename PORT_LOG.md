@@ -13,6 +13,36 @@ Rules for this log:
 
 ---
 
+## 2026-12-11: crash when a Pokemon learns a move (WINDOW_NONE)
+
+### Done
+
+- **Crash on the "forget a move" screen**: reproduced on x86-64 with a clang
+  -O2 build that copies the NDK flags from `android/app/src/main/cpp/CMakeLists.txt`
+  (the GCC `make linux` build does not crash). Segfault in `PutWindowTilemap(255)`
+  from `PutPageWindowTilemaps` in `src/pokemon_summary_screen.c`, right after
+  "grew to Lv. 13" in a test battle. The loop put every slot of
+  `sMonSummaryScreen->windowIds`, and unused slots hold `WINDOW_NONE`, so it
+  read `gWindows[255]`, 4 KB past the array. What lies there depends on the
+  compiler and the address layout, which is why it only crashed on some builds
+  and never under gdb (gdb turns ASLR off). Fixed: the loop skips `WINDOW_NONE`.
+- **Guard in `src/window.c`**: every function that takes a window id returns
+  early for an id >= `WINDOWS_MAX`, behind `PORTABLE`. Other screens that pass
+  `WINDOW_NONE` by mistake now do nothing, as they did in practice on the GBA.
+- **NPC talk guard** (`src/event_object_movement.c`, PORTABLE): talking to an
+  object with no template on its map dereferenced NULL. Now it returns no
+  script, so the talk does nothing. A guess at one reported NPC crash; the
+  owner's exact NPC is not known yet.
+- Verified: 4 of 4 clang runs reach "learned QUICK ATTACK!" and return to the
+  field; before the fix, every run outside gdb crashed.
+
+### Next
+
+1. The owner plays a level-up move learn on the Thor with this build.
+2. Collect the other crash sequences the owner reports and repeat them in a clang build.
+
+---
+
 ## 2026-10-11, session 8: every PokeDaisy tab, smart fast forward, v0.4.0
 
 State at end of session: **v0.4.0 published as the Latest release**, asset

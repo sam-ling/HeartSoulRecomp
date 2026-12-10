@@ -3991,7 +3991,18 @@ static const u8 *GetObjectEventScriptPointerByLocalIdAndMap(u8 localId, u8 mapNu
 {
     if (localId == OBJ_EVENT_ID_FOLLOWER)
         return EventScript_Follower;
+#ifdef PORTABLE
+    {
+        // An object with no template on its map (one added by a script, for
+        // example) has none to read. The GBA read low memory and got junk;
+        // natively it is a NULL dereference. No script means talking to it
+        // does nothing.
+        const struct ObjectEventTemplate *template = GetObjectEventTemplateByLocalIdAndMap(localId, mapNum, mapGroup);
+        return template != NULL ? template->script : NULL;
+    }
+#else
     return GetObjectEventTemplateByLocalIdAndMap(localId, mapNum, mapGroup)->script;
+#endif
 }
 
 const u8 *GetObjectEventScriptPointerByObjectEventId(u8 objectEventId)
