@@ -24,13 +24,18 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Build the Docker image
         run: docker build -t hns-port port/docker
 
+      # check_history.sh, run by make, asks git whether this is a clone. Inside
+      # the container git distrusts the runner-owned checkout and says no, and
+      # the script's own GitHub Actions skip cannot see the runner's variables.
       - name: Build the game data
-        run: port/android-data.sh
+        run: |
+          touch .histignore
+          port/android-data.sh
 
       # Everything the build generated (assets, headers, the linked data
       # objects), minus the intermediate objects the APK build does not read.
@@ -53,7 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           submodules: true
 
