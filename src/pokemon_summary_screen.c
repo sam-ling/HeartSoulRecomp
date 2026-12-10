@@ -3610,7 +3610,14 @@ static void PutPageWindowTilemaps(u8 page)
     }
 
     for (i = 0; i < ARRAY_COUNT(sMonSummaryScreen->windowIds); i++)
+    {
+#ifdef PORTABLE
+        // Unused slots are WINDOW_NONE (RemoveWindowByIndex already skips them).
+        if (sMonSummaryScreen->windowIds[i] == WINDOW_NONE)
+            continue;
+#endif
         PutWindowTilemap(sMonSummaryScreen->windowIds[i]);
+    }
 
     ScheduleBgCopyTilemapToVram(0);
 }
