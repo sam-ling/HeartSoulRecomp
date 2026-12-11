@@ -41,16 +41,21 @@ jobs:
       # objects), minus the intermediate objects the APK build does not read.
       - name: Pack the generated files
         run: |
+          # The list and the archive go outside the checkout, so the archive
+          # is not listed (and packed into itself) while it is being written.
           sudo chown -R "$(id -u):$(id -g)" .
           git ls-files --others -z \
             | grep -zv -e '^build/pc32/' -e '^build/pc64/' \
-            | tar --null -T - -czf generated.tar.gz
+            > "$RUNNER_TEMP/generated.list"
+          echo "$(tr -cd '\0' < "$RUNNER_TEMP/generated.list" | wc -c) files"
+          tar --null -T "$RUNNER_TEMP/generated.list" -czf "$RUNNER_TEMP/generated.tar.gz"
+          ls -la "$RUNNER_TEMP/generated.tar.gz"
 
       - name: Upload the generated files
         uses: actions/upload-artifact@v4
         with:
           name: generated
-          path: generated.tar.gz
+          path: ${{ runner.temp }}/generated.tar.gz
           retention-days: 1
 
   apk:
@@ -66,9 +71,10 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: generated
+          path: ${{ runner.temp }}
 
       - name: Unpack the generated files
-        run: tar -xzf generated.tar.gz && rm generated.tar.gz
+        run: tar -xzf "$RUNNER_TEMP/generated.tar.gz"
 
       - name: Set up Java
         uses: actions/setup-java@v4
