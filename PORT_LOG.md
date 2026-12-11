@@ -13,6 +13,37 @@ Rules for this log:
 
 ---
 
+## 2026-12-11: APK builds on GitHub Actions, version 0.4.1
+
+### Done
+
+- Version 0.4.1 (`include/port_version.h`, `versionCode 6`).
+- `.github/workflows/android.yml` builds the APK on GitHub, so no local
+  Docker, JDK or NDK is needed. Run it by hand from the Actions tab. The `data`
+  job runs `port/android-data.sh` on an ARM runner (the hns-port image is
+  arm64), packs every untracked file except `build/pc32` and `build/pc64`, and
+  hands them to the `apk` job on x86-64 (the NDK only ships for x86-64 Linux).
+  Verified: run 48735461118 on the fork succeeded end to end.
+- Dead ends hit on the way: `check_history.sh` fails inside Docker (git
+  distrusts the runner-owned checkout, and the script's `GITHUB_ACTION` skip
+  can't see the runner's environment), fixed with `touch .histignore`; `tar`
+  writing its archive inside the checkout packed itself ("file changed as we
+  read it"), fixed by writing to `$RUNNER_TEMP`.
+- With no signing secrets set, the workflow builds a debug APK whose key
+  changes every run, so each build must be installed fresh (back up the save
+  first). The secrets `HNS_KEYSTORE_BASE64`, `HNS_KEYSTORE_PASSWORD` and
+  `HNS_KEY_PASSWORD` (alias `hns`) switch it to a signed release build.
+
+### Next
+
+1. Owner installs the 0.4.1 debug APK on the Thor and tests a level-up move
+   learn, the Move Relearner, and the NPC that crashed (note which NPC and
+   where).
+2. If it holds up, set up the signing secrets, or send the fix upstream to
+   aabrole as a pull request, and release from there.
+
+---
+
 ## 2026-12-11: crash when a Pokemon learns a move (WINDOW_NONE)
 
 ### Done
