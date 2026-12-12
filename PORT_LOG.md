@@ -34,13 +34,23 @@ Rules for this log:
   first). The secrets `HNS_KEYSTORE_BASE64`, `HNS_KEYSTORE_PASSWORD` and
   `HNS_KEY_PASSWORD` (alias `hns`) switch it to a signed release build.
 
+- **Verified on a device (2026-12-12):** the owner installed the debug APK
+  from run 48735461118 on a Mangmi Air X (adb model `AIR_X`) and their
+  Bellsprout learned a move through the "forget a move" screen. On 0.4.0 that
+  crashed as soon as the move learn was confirmed. Save carried over from
+  0.4.0 (backup and restore checked by SHA-1).
+- Install notes for that device: its USB link reset every 2-3 seconds, so adb
+  ran over Wireless debugging instead (`adb pair`, after which mDNS connected it
+  on its own). The save folder only appears once the game itself starts (past
+  the Java start screen), so the restore has to wait until the game's title
+  screen has been reached once.
+
 ### Next
 
-1. Owner installs the 0.4.1 debug APK on the Thor and tests a level-up move
-   learn, the Move Relearner, and the NPC that crashed (note which NPC and
-   where).
-2. If it holds up, set up the signing secrets, or send the fix upstream to
-   aabrole as a pull request, and release from there.
+1. Owner tests the Move Relearner and the NPC that crashed (note which NPC,
+   where, and when in the talk it crashes). Not yet tested on the Thor.
+2. Set up the signing secrets, or send the fix upstream to aabrole as a pull
+   request, and release from there.
 
 ---
 
