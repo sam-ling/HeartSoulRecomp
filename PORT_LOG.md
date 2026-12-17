@@ -36,15 +36,29 @@ Rules for this log:
   Now it copies the trade's nickname, which is what the traded mon has.
 - All behind `PORTABLE`. Verified: 3 of 3 runs of the full Tim trade (box,
   pick Krabby, animation, "Yay! I got myself KRABBY!") end back on the field.
-  Before the fixes, every run crashed when the box opened. Not yet tried on a
-  device.
+  Before the fixes, every run crashed when the box opened.
+- Version 0.4.2 (`versionCode` 7), built by the Android workflow (debug key:
+  no signing secrets yet).
+- **Verified on a device (2026-12-18):** on the Mangmi Air X the owner
+  finished the Goldenrod Dept. Store trade (Drowzee for Machop "MUSCLE"),
+  which crashed on 0.4.1. Save carried over from 0.4.1 by backup and restore
+  over Wireless debugging (SHA-1 `6f9ee382...` before and after; backup
+  `port/out/airx-save-backup-2026-12-18-v0.4.1.sav`).
+- Tried to make a release key, but this Mac has no Java, so `keytool` failed
+  and `android/keystore/` does not exist. The old key from the 0.1.x builds is
+  not on this machine either.
 
 ### Next
 
-1. The owner tries an NPC trade on the device with this build.
-2. Untested here: choosing the mon from a box slot instead of the party
-   (`PC_MON_CHOSEN`), and the Tauros and Steelix trades, which use their own
-   scripts.
+1. Signing, so updates stop needing a save migration: install a JDK
+   (`brew install openjdk`), create `android/keystore/hns.jks` (alias `hns`),
+   back it up, and add the secrets `HNS_KEYSTORE_BASE64`,
+   `HNS_KEYSTORE_PASSWORD` and `HNS_KEY_PASSWORD`. The first signed build still
+   needs one more migration from the debug 0.4.2.
+2. Untested: choosing the mon from a box slot instead of the party
+   (`PC_MON_CHOSEN`), the Tauros and Steelix trades (their own scripts), and
+   move tutors, the Move Deleter and the relearner (same box screen).
+3. Release 0.4.2 when the owner decides.
 
 ---
 
