@@ -2726,7 +2726,16 @@ static void SetTradeGpuRegs(void)
 
 static void VBlankCB_TradeAnim(void)
 {
+#ifdef PORTABLE
+    // The trade frees sTradeAnim and changes the main callback in the same
+    // frame, but this VBlank callback stays until the next screen sets its
+    // own, so it runs once more with sTradeAnim NULL. The GBA read the BIOS
+    // there; natively it is a NULL dereference at the end of every trade.
+    if (sTradeAnim != NULL)
+        SetTradeGpuRegs();
+#else
     SetTradeGpuRegs();
+#endif
     LoadOam();
     ProcessSpriteCopyRequests();
     TransferPlttBuffer();
@@ -4562,7 +4571,14 @@ static void BufferInGameTradeMonName(void)
 {
     u8 nickname[max(32, POKEMON_NAME_BUFFER_SIZE)];
     const struct InGameTrade *inGameTrade = &sIngameTrades[gSpecialVar_0x8005];
+#ifdef PORTABLE
+    // Upstream indexes the party with the trade's id, not a party slot. Heart
+    // & Soul has more than PARTY_SIZE trades, so this read past gPlayerParty.
+    // The traded mon carries the trade's nickname, so use that directly.
+    StringCopy(nickname, inGameTrade->nickname);
+#else
     GetMonData(&gPlayerParty[gSpecialVar_0x8005], MON_DATA_NICKNAME, nickname);
+#endif
     StringCopy_Nickname(gStringVar1, nickname);
     StringCopy(gStringVar2, GetSpeciesName(inGameTrade->species));
 }

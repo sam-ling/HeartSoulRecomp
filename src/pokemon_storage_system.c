@@ -4057,6 +4057,15 @@ static void CreateDisplayMonSprite(void)
     struct SpriteSheet sheet = {sStorage->tileBuffer, MON_PIC_SIZE, GFXTAG_DISPLAY_MON};
     struct SpritePalette palette = {sStorage->displayMonPalette, PALTAG_DISPLAY_MON};
     struct SpriteTemplate template = sSpriteTemplate_DisplayMon;
+#ifdef PORTABLE
+    // When the box opens with nothing shown yet (choosing a mon for an NPC
+    // trade or tutor), displayMonPalette is still NULL. The GBA copied the
+    // BIOS as a placeholder palette; natively it is a NULL dereference. A
+    // blank palette does the same job until LoadDisplayMonGfx loads the real one.
+    static const u16 sBlankDisplayMonPalette[16] = {0};
+    if (palette.data == NULL)
+        palette.data = sBlankDisplayMonPalette;
+#endif
 
     for (i = 0; i < MON_PIC_SIZE; i++)
         sStorage->tileBuffer[i] = 0;

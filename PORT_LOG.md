@@ -13,6 +13,41 @@ Rules for this log:
 
 ---
 
+## 2026-12-18: crash in NPC trades (two NULL reads)
+
+### Done
+
+- **Reported:** trading with an NPC crashed right after choosing the mon.
+  Reproduced headless with the clang -O2 build that copies the NDK flags,
+  running `OlivineCity_House1_EventScript_Tim` (Krabby for Voltorb) from a
+  test hook. Two separate crashes, both NULL reads the GBA survived:
+- **Box screen opening** (`src/pokemon_storage_system.c`,
+  `CreateDisplayMonSprite`): `ingame_trade` opens the PC box to pick the mon
+  (`chooseboxmon`, `OW_CHOOSE_FROM_PC_AND_PARTY`). With nothing shown yet,
+  `displayMonPalette` is NULL and `LoadSpritePalette` copied from address 0
+  (the BIOS on the GBA). Now a blank palette stands in until
+  `LoadDisplayMonGfx` loads the real one. Likely also hit by move tutors,
+  the Move Deleter and the relearner, which open the same box.
+- **End of the trade** (`src/trade.c`, `VBlankCB_TradeAnim`): the trade frees
+  `sTradeAnim` while its VBlank callback is still set, so the next VBlank read
+  NULL. The callback now skips the GPU registers when `sTradeAnim` is NULL.
+- **Out-of-bounds read** (`src/trade.c`, `BufferInGameTradeMonName`): upstream
+  indexed `gPlayerParty` with the trade id, past the party for ids >= 6.
+  Now it copies the trade's nickname, which is what the traded mon has.
+- All behind `PORTABLE`. Verified: 3 of 3 runs of the full Tim trade (box,
+  pick Krabby, animation, "Yay! I got myself KRABBY!") end back on the field.
+  Before the fixes, every run crashed when the box opened. Not yet tried on a
+  device.
+
+### Next
+
+1. The owner tries an NPC trade on the device with this build.
+2. Untested here: choosing the mon from a box slot instead of the party
+   (`PC_MON_CHOSEN`), and the Tauros and Steelix trades, which use their own
+   scripts.
+
+---
+
 ## 2026-12-11: APK builds on GitHub Actions, version 0.4.1
 
 ### Done
