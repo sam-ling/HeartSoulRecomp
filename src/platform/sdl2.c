@@ -95,6 +95,7 @@ void VDraw(SDL_Texture *texture);
 
 static void ReadSaveFile(const char *path);
 static void StoreSaveFile(void);
+static void ApplyRequestedSettings(void);
 
 static void UpdateInternalClock(void);
 
