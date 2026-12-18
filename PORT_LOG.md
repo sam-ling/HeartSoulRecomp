@@ -57,10 +57,13 @@ Rules for this log:
 
 1. 0.4.4 on the Mangmi (owner): controller navigation works well on a first
    try (cursor seen on the device); the black strip is still there in FIT
-   and FULL. 0.4.5 fixed the strip. Still to check: list scrolling in BAG
-   and DEX (cursor and drag), B going back, the map marker, FULL on 0.4.5.
-2. Ask whether dragging a list (or its arrows) scrolled once the panel's
-   bottom showed; the owner could only reach the last visible bag item.
+   and FULL. 0.4.5 fixed the strip. Owner on 0.4.5: DEX scrolls well, B goes
+   back from a summary and an entry, the D-pad moves the map marker and A
+   returns it to the player.
+2. Still to check: BAG scrolling past the last visible item (the owner's
+   pockets are too short so far), and FULL on 0.4.5.
+3. Signing key (see the 0.4.2 entry): every test build today needed an
+   uninstall and a save migration over adb.
 
 ---
 
