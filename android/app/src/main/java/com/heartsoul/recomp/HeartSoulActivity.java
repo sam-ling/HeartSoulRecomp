@@ -20,6 +20,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.widget.Toast;
 
 import org.libsdl.app.SDLActivity;
@@ -280,11 +281,15 @@ public class HeartSoulActivity extends SDLActivity {
     /**
      * On the Mangmi Air X the window painted the hidden navigation bar's
      * black background over the bottom 114 px once the pop-up appeared,
-     * covering the game and the panel's bottom. Nothing is painted there now.
+     * covering the game and the panel's bottom. Without
+     * FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS the window's frame draws that legacy
+     * black background itself and ignores the colours below; with it, the
+     * bars' backgrounds are these colours, transparent.
      */
     @SuppressWarnings("deprecation")
     private void clearSystemBarBackgrounds() {
         Window window = getWindow();
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         window.setNavigationBarColor(Color.TRANSPARENT);
         window.setStatusBarColor(Color.TRANSPARENT);
         if (Build.VERSION.SDK_INT >= 29) {

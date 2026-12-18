@@ -28,10 +28,17 @@ Rules for this log:
   and the panel, so the panel's bottom (and a list's down arrow) were cut off.
   `dumpsys window` showed the bar itself not visible, so it is the window's
   bar background: SDL's legacy immersive flags under
-  `Theme.NoTitleBar.Fullscreen`. Fix, untested: navigation and status bar
-  colours transparent and contrast not enforced, the bars hidden again via
-  `WindowInsetsController` when the pop-up opens, and the pop-up ignores
-  insets (`setFitsSystemWindows(false)`, `onApplyWindowInsets`).
+  `Theme.NoTitleBar.Fullscreen`. First fix (0.4.4): bar colours transparent,
+  contrast not enforced, the bars hidden again via `WindowInsetsController`
+  when the pop-up opens, and the pop-up ignores insets. **Did not help** on
+  the device: the strip stayed. The window lacked
+  `FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS` (`dumpsys window` flags), and without it
+  bar colours are ignored and `DecorView` draws its own black legacy
+  navigation bar background. `dumpsys activity top` showed every view
+  1080 tall and `navigationBarBackground` 0 tall; `dumpsys SurfaceFlinger`
+  showed only the game's SurfaceView and its window, both full screen, so
+  the black is drawn inside the window by the decor. Second fix (0.4.5,
+  untested): add that flag before setting the colours.
 - **Controller navigation** in the pop-up (`BottomScreenView`, untested): a
   yellow cursor over the same buttons touch uses. D-pad (keys, or hat/stick
   motion turned into presses) moves to the nearest button that way; A
@@ -45,9 +52,10 @@ Rules for this log:
 
 ### Next
 
-1. Build, migrate the save, and the owner checks on the Mangmi: no black
-   strip and the panel's bottom shows; cursor, A, B, L1/R1, list scrolling in
-   BAG and DEX, the map marker.
+1. 0.4.4 on the Mangmi (owner): controller navigation works well on a first
+   try (cursor seen on the device); the black strip is still there in FIT
+   and FULL. Build 0.4.5 and check the strip is gone and the panel's bottom
+   shows; then list scrolling in BAG and DEX, B going back, the map marker.
 2. Ask whether dragging a list (or its arrows) scrolled once the panel's
    bottom showed; the owner could only reach the last visible bag item.
 
