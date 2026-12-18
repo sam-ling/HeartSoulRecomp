@@ -41,15 +41,26 @@ Rules for this log:
   field path (`SetUpItemUseOnFieldCallback`, `tUsingRegisteredKeyItem`);
   Repel's `ItemUseOutOfBattle_Repel` assumes the bag and needs a field
   version.
-- Not compiled locally.
+- Not compiled locally. The first Actions run failed on an implicit
+  declaration of `ApplyRequestedSettings` (pc32 build, `-Werror`); fixed
+  with a forward declaration (6de2104d19).
+- **Verified on the device (2026-12-19, Mangmi Air X, 0.4.8):** the owner
+  reports "everything is smooth" after checking the OPTION tab, export,
+  import and backups. Over adb: `backups/pokeemerald-1.sav` to `-5.sav`,
+  each 131072 bytes, newest first by time, no `.tmp` files left.
+- Install: 0.4.6 to 0.4.8 by uninstall and install (debug keys differ),
+  save restored from `port/out/airx-save-backup-2026-12-19-v0.4.6.sav`
+  (SHA-1 `c9b485dc...`). The owner then uninstalled 0.4.8 by mistake,
+  thinking the old APK files in Download (`app-debug.apk`,
+  `heartsoul-apk-0.4.2`) were a second install; reinstalled and restored
+  the same backup. Only one package, one launcher entry.
 
 ### Next
 
-1. Build 0.4.8 (it includes 0.4.7's save backups and EXPORT/IMPORT). On the
-   device: OPTION tab label fits beside the other seven; each scaling choice
-   changes the picture at once; each fast forward mode behaves on R2; FIT /
-   FULL resizes the pop-up while open; choices show on the start screen
-   after a restart. Then the checks from the 0.4.7 entry.
+1. The signing key, so updates install over the old version and the save
+   stays. Until then: EXPORT SAVE, uninstall, install, IMPORT SAVE.
+2. Older items: message box frames after a call; BAG scrolling with a
+   longer list.
 
 ---
 
