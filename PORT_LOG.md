@@ -13,6 +13,46 @@ Rules for this log:
 
 ---
 
+## 2026-12-18: pop-up on the device; controller navigation; black strip
+
+### Done
+
+- **0.4.3 on the Mangmi Air X** (owner, save carried over from 0.4.2, SHA-1
+  `49ee296f...`, backup `port/out/airx-save-backup-2026-12-18-v0.4.2.sav`):
+  L2 opens the pop-up; L2, B and a touch on the side bars close it; the player
+  stays still while it is open; BAG icons load. The owner slightly prefers
+  FIT, so it stays the default, with FULL kept as an option.
+- **Black strip** (seen on the device, `adb exec-out screencap`): with the
+  pop-up open, the bottom 114 px (the hidden navigation bar's frame,
+  `[0,966][1920,1080]`, 48 dp at density 380) were painted black over the game
+  and the panel, so the panel's bottom (and a list's down arrow) were cut off.
+  `dumpsys window` showed the bar itself not visible, so it is the window's
+  bar background: SDL's legacy immersive flags under
+  `Theme.NoTitleBar.Fullscreen`. Fix, untested: navigation and status bar
+  colours transparent and contrast not enforced, the bars hidden again via
+  `WindowInsetsController` when the pop-up opens, and the pop-up ignores
+  insets (`setFitsSystemWindows(false)`, `onApplyWindowInsets`).
+- **Controller navigation** in the pop-up (`BottomScreenView`, untested): a
+  yellow cursor over the same buttons touch uses. D-pad (keys, or hat/stick
+  motion turned into presses) moves to the nearest button that way; A
+  presses; B presses the matchups' back, then BACK / the dex back, and closes
+  the pop-up when there is none; L1/R1 change tabs (BATTLE skipped outside a
+  battle). A list scrolls a row when the cursor reaches its edge (the
+  button now under the cursor takes focus), pages with no buttons scroll on
+  up/down, the bag's item details follow the cursor, and on MAP the d-pad
+  moves the marked place (A goes back to the player). A touch hides the
+  cursor. Only the pop-up gets this; the Thor and RG DS are unchanged.
+
+### Next
+
+1. Build, migrate the save, and the owner checks on the Mangmi: no black
+   strip and the panel's bottom shows; cursor, A, B, L1/R1, list scrolling in
+   BAG and DEX, the map marker.
+2. Ask whether dragging a list (or its arrows) scrolled once the panel's
+   bottom showed; the owner could only reach the last visible bag item.
+
+---
+
 ## 2026-12-18: single-screen pop-up for the bottom screen
 
 ### Done

@@ -4,7 +4,9 @@ import android.app.ActivityOptions;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.graphics.Point;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,6 +17,9 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.widget.Toast;
 
 import org.libsdl.app.SDLActivity;
@@ -71,6 +76,9 @@ public class HeartSoulActivity extends SDLActivity {
     private boolean modalHintShown;
     private boolean leftTriggerDown;
     private long lastToggleTime;
+    // The d-pad hat or the stick, as -1/0/1, to turn motion into presses.
+    private int navX;
+    private int navY;
 
     private final Runnable reclaimFocusLater = new Runnable() {
         @Override
@@ -157,6 +165,7 @@ public class HeartSoulActivity extends SDLActivity {
         running = true;
         super.onCreate(savedInstanceState);
         if (bottomScreenEnabled) {
+            clearSystemBarBackgrounds();
             modal = new BottomScreenModal(this, fullPopup);
             addContentView(modal, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -268,6 +277,33 @@ public class HeartSoulActivity extends SDLActivity {
         }
     }
 
+    /**
+     * On the Mangmi Air X the window painted the hidden navigation bar's
+     * black background over the bottom 114 px once the pop-up appeared,
+     * covering the game and the panel's bottom. Nothing is painted there now.
+     */
+    @SuppressWarnings("deprecation")
+    private void clearSystemBarBackgrounds() {
+        Window window = getWindow();
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        window.setStatusBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.setNavigationBarContrastEnforced(false);
+            window.setStatusBarContrastEnforced(false);
+        }
+    }
+
+    /** Opening the pop-up lays the window out again: keep the bars away. */
+    private void hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.hide(WindowInsets.Type.systemBars());
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        }
+    }
+
     private boolean modalAvailable() {
         return modal != null && singleScreen && presentation == null && BottomScreenActivity.current() == null;
     }
@@ -281,6 +317,7 @@ public class HeartSoulActivity extends SDLActivity {
         modal.toggle();
         if (modal.isOpen()) {
             lastJson = null; // fill it at the next poll
+            hideSystemBars();
         }
     }
 
@@ -303,6 +340,31 @@ public class HeartSoulActivity extends SDLActivity {
         return keyCode == KeyEvent.KEYCODE_BUTTON_L2 || keyCode == KeyEvent.KEYCODE_BUTTON_THUMBL;
     }
 
+    private static boolean isDpadKey(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+                || keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
+    }
+
+    /** -1, 0 or 1 for an axis pair: a d-pad hat, or a stick pushed past halfway. */
+    private static int direction(float hat, float stick) {
+        float value = Math.abs(hat) > 0.5f ? hat : stick;
+        return value > 0.5f ? 1 : value < -0.5f ? -1 : 0;
+    }
+
+    /** Turns d-pad hat and stick motion into single d-pad presses for the pop-up. */
+    private void navigateModal(MotionEvent event) {
+        int x = direction(event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_X));
+        int y = direction(event.getAxisValue(MotionEvent.AXIS_HAT_Y), event.getAxisValue(MotionEvent.AXIS_Y));
+        if (x != navX && x != 0) {
+            modal.onControllerKey(x < 0 ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT);
+        }
+        if (y != navY && y != 0) {
+            modal.onControllerKey(y < 0 ? KeyEvent.KEYCODE_DPAD_UP : KeyEvent.KEYCODE_DPAD_DOWN);
+        }
+        navX = x;
+        navY = y;
+    }
+
     private static boolean isCloseKey(int keyCode) {
         return keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_BACK
                 || keyCode == KeyEvent.KEYCODE_ESCAPE;
@@ -321,11 +383,13 @@ public class HeartSoulActivity extends SDLActivity {
                 return true;
             }
             if (modal.isOpen() && down) {
-                // Presses stay out of the game while the pop-up is open.
-                // Releases still reach it, so a button held while opening
-                // is not left held.
-                if (isCloseKey(keyCode) && event.getRepeatCount() == 0) {
-                    modal.hide();
+                // Presses go to the pop-up, not the game. Releases still
+                // reach the game, so a button held while opening is not left
+                // held. A held d-pad repeats; other buttons do not.
+                if (event.getRepeatCount() == 0 || isDpadKey(keyCode)) {
+                    if (!modal.onControllerKey(keyCode) && isCloseKey(keyCode)) {
+                        modal.hide();
+                    }
                 }
                 return true;
             }
@@ -347,8 +411,11 @@ public class HeartSoulActivity extends SDLActivity {
             }
             // Stick, d-pad hat and R2 stay out of the game while it is open,
             // except a return to centre, so nothing is left held.
-            if (modal.isOpen() && !isCentred(event)) {
-                return true;
+            if (modal.isOpen()) {
+                navigateModal(event);
+                if (!isCentred(event)) {
+                    return true;
+                }
             }
         }
         return super.dispatchGenericMotionEvent(event);

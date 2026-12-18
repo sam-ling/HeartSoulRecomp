@@ -4,6 +4,7 @@ import android.content.Context;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 
 /**
@@ -33,6 +34,8 @@ final class BottomScreenModal extends FrameLayout {
         setVisibility(GONE);
         // Key focus must stay on SDL's surface; the activity routes keys.
         setFocusable(false);
+        // The whole screen, like the game under it, whatever the bars' insets.
+        setFitsSystemWindows(false);
         view = new BottomScreenView(context);
         view.setFocusable(false);
         addView(view, new FrameLayout.LayoutParams(0, 0, Gravity.CENTER));
@@ -66,6 +69,11 @@ final class BottomScreenModal extends FrameLayout {
     }
 
     @Override
+    public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        return insets; // no padding for the hidden bars
+    }
+
+    @Override
     public boolean onTouchEvent(MotionEvent event) {
         // Touches outside the panel land here: never pass them to the game.
         super.onTouchEvent(event);
@@ -91,6 +99,11 @@ final class BottomScreenModal extends FrameLayout {
         } else {
             show();
         }
+    }
+
+    /** A controller key while open. False when B has nothing to go back from. */
+    boolean onControllerKey(int keyCode) {
+        return view.onControllerKey(keyCode);
     }
 
     void setState(BottomScreenState state) {

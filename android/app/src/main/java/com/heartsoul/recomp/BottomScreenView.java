@@ -9,6 +9,7 @@ import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.SystemClock;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -2479,6 +2480,337 @@ final class BottomScreenView extends View {
     }
 
     // ------------------------------------------------------------------
+    // Controller (the single-screen pop-up)
+    // ------------------------------------------------------------------
+    //
+    // A cursor over the same buttons touch uses: the d-pad moves it to the
+    // nearest button that way, A presses it, B presses BACK where there is
+    // one, L1 and R1 change tabs. A list scrolls when the cursor reaches its
+    // edge, and on the map the d-pad moves the marked place.
+
+    private static final int DIR_UP = 0;
+    private static final int DIR_DOWN = 1;
+    private static final int DIR_LEFT = 2;
+    private static final int DIR_RIGHT = 3;
+    private static final int COLOR_FOCUS = 0xFFF8D038;
+
+    private boolean controllerFocus;
+    private int focusKind;
+    private int focusIndex = -1;
+    private final RectF focusRect = new RectF();
+    // After a list scrolls under the cursor, take the button now where the
+    // cursor was, instead of the one it was on.
+    private boolean refocusByPosition;
+
+    /**
+     * A key from the controller while this view is the pop-up. Returns
+     * false for B with nothing to go back from, so the pop-up can close.
+     */
+    boolean onControllerKey(int keyCode) {
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_DPAD_UP:
+                controllerMove(DIR_UP);
+                return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                controllerMove(DIR_DOWN);
+                return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+                controllerMove(DIR_LEFT);
+                return true;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                controllerMove(DIR_RIGHT);
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_L1:
+                stepTab(-1);
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_R1:
+                stepTab(1);
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_A:
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+                controllerPress();
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_B:
+            case KeyEvent.KEYCODE_BACK:
+            case KeyEvent.KEYCODE_ESCAPE:
+                return controllerBack();
+            default:
+                return true; // other buttons do nothing here
+        }
+    }
+
+    /** Shows the cursor. False if it was hidden: the first press only shows it. */
+    private boolean showFocus() {
+        if (controllerFocus) {
+            return true;
+        }
+        controllerFocus = true;
+        invalidate();
+        return false;
+    }
+
+    private static boolean navigable(Button button) {
+        // Lists scroll by themselves under the cursor, so their arrows are skipped.
+        return button.enabled && button.kind != UI_SCROLL;
+    }
+
+    private Button focusedButton() {
+        for (Button button : buttons) {
+            if (navigable(button) && button.kind == focusKind && button.index == focusIndex) {
+                return button;
+            }
+        }
+        return null;
+    }
+
+    private void setFocus(Button button) {
+        focusKind = button.kind;
+        focusIndex = button.index;
+        focusRect.set(button.rect);
+    }
+
+    /** After a draw: the focused button, or the best stand-in if it is gone. */
+    private Button resolveFocus() {
+        Button best = refocusByPosition ? null : focusedButton();
+        if (best == null) {
+            boolean hadPlace = refocusByPosition || focusIndex != -1;
+            float cx = focusRect.centerX();
+            float cy = focusRect.centerY();
+            float bestDistance = Float.MAX_VALUE;
+            for (Button button : buttons) {
+                if (!navigable(button)) {
+                    continue;
+                }
+                if (hadPlace) {
+                    float dx = button.rect.centerX() - cx;
+                    float dy = button.rect.centerY() - cy;
+                    float distance = dx * dx + dy * dy;
+                    if (distance < bestDistance) {
+                        bestDistance = distance;
+                        best = button;
+                    }
+                } else if (best == null || (best.kind == UI_TAB && button.kind != UI_TAB)) {
+                    best = button; // the first thing below the tabs
+                }
+            }
+            if (best != null && refocusByPosition && best.kind == UI_ITEM && best.index != bagSelected) {
+                activate(best);
+                invalidate();
+            }
+        }
+        refocusByPosition = false;
+        if (best != null) {
+            setFocus(best);
+        }
+        return best;
+    }
+
+    @Override
+    public void draw(Canvas canvas) {
+        super.draw(canvas);
+        if (controllerFocus) {
+            Button focus = resolveFocus();
+            if (focus != null) {
+                int t = Math.max(1, s);
+                int l = (int) focus.rect.left;
+                int top = (int) focus.rect.top;
+                int r = (int) focus.rect.right;
+                int b = (int) focus.rect.bottom;
+                rect(canvas, l, top, r, top + t, COLOR_FOCUS);
+                rect(canvas, l, b - t, r, b, COLOR_FOCUS);
+                rect(canvas, l, top, l + t, b, COLOR_FOCUS);
+                rect(canvas, r - t, top, r, b, COLOR_FOCUS);
+            }
+        }
+    }
+
+    private void controllerMove(int dir) {
+        if (!showFocus()) {
+            return;
+        }
+        Button focus = focusedButton();
+        if (focus != null && focus.kind == UI_MAP && moveMapCell(dir)) {
+            invalidate();
+            return;
+        }
+        float cx = focusRect.centerX();
+        float cy = focusRect.centerY();
+        Button best = null;
+        float bestScore = Float.MAX_VALUE;
+        for (Button button : buttons) {
+            if (!navigable(button) || button == focus) {
+                continue;
+            }
+            RectF r = button.rect;
+            float primary;
+            float secondary;
+            switch (dir) {
+                case DIR_UP:
+                    primary = cy - r.centerY();
+                    secondary = Math.max(0, Math.max(r.left - focusRect.right, focusRect.left - r.right));
+                    break;
+                case DIR_DOWN:
+                    primary = r.centerY() - cy;
+                    secondary = Math.max(0, Math.max(r.left - focusRect.right, focusRect.left - r.right));
+                    break;
+                case DIR_LEFT:
+                    primary = cx - r.centerX();
+                    secondary = Math.max(0, Math.max(r.top - focusRect.bottom, focusRect.top - r.bottom));
+                    break;
+                default:
+                    primary = r.centerX() - cx;
+                    secondary = Math.max(0, Math.max(r.top - focusRect.bottom, focusRect.top - r.bottom));
+                    break;
+            }
+            if (primary <= 1) {
+                continue;
+            }
+            float score = primary + 2 * secondary;
+            if (score < bestScore) {
+                bestScore = score;
+                best = button;
+            }
+        }
+        if (dir == DIR_UP || dir == DIR_DOWN) {
+            // At a list's edge, scroll it before leaving it.
+            Scroller inside = scrollerAt(cx, cy);
+            boolean leaving = best == null
+                    || (inside != null && !inside.rect.contains(best.rect.centerX(), best.rect.centerY()));
+            Scroller target = inside != null ? inside : best == null ? scrollableList(dir) : null;
+            if (leaving && target != null && canScroll(target, dir)) {
+                target.offset += dir == DIR_UP ? -1 : 1;
+                target.clamp();
+                refocusByPosition = inside != null;
+                invalidate();
+                return;
+            }
+        }
+        if (best != null) {
+            setFocus(best);
+            if (best.kind == UI_ITEM) {
+                activate(best); // the item's details follow the cursor
+            }
+        }
+        invalidate();
+    }
+
+    private Scroller scrollerAt(float x, float y) {
+        for (Scroller scroller : scrollers) {
+            if (scroller.total > scroller.visible && scroller.rect.contains(x, y)) {
+                return scroller;
+            }
+        }
+        return null;
+    }
+
+    /** A list with no buttons in it (a page of text) to scroll instead. */
+    private Scroller scrollableList(int dir) {
+        for (Scroller scroller : scrollers) {
+            if (canScroll(scroller, dir)) {
+                return scroller;
+            }
+        }
+        return null;
+    }
+
+    private static boolean canScroll(Scroller scroller, int dir) {
+        return dir == DIR_UP ? scroller.offset > 0 : scroller.offset < scroller.max();
+    }
+
+    /** Moves the map's marked place. False at the map's edge, to leave it. */
+    private boolean moveMapCell(int dir) {
+        if (mapDoc == null) {
+            return false;
+        }
+        int columns = Math.max(1, mapDoc.optInt("columns", 28));
+        int rows = Math.max(1, mapDoc.optInt("rows", 15));
+        int[] player = BottomScreenState.intArray(mapDoc.optJSONArray("player"), 2);
+        int cell = mapCell >= 0 ? mapCell : player[1] * columns + player[0];
+        int column = cell % columns;
+        int row = cell / columns;
+        switch (dir) {
+            case DIR_UP:
+                row--;
+                break;
+            case DIR_DOWN:
+                row++;
+                break;
+            case DIR_LEFT:
+                column--;
+                break;
+            default:
+                column++;
+                break;
+        }
+        if (column < 0 || column >= columns || row < 0 || row >= rows) {
+            return false;
+        }
+        mapCell = row * columns + column;
+        return true;
+    }
+
+    private void controllerPress() {
+        if (!showFocus()) {
+            return;
+        }
+        Button focus = focusedButton();
+        if (focus == null) {
+            return;
+        }
+        if (focus.kind == UI_MAP) {
+            mapCell = -1; // back to the player
+        } else {
+            activate(focus);
+        }
+        invalidate();
+    }
+
+    /** B: the BACK on screen if there is one. False if there is none. */
+    private boolean controllerBack() {
+        Button back = null;
+        for (Button button : buttons) {
+            if (!button.enabled) {
+                continue;
+            }
+            if (button.kind == UI_MATCHUPS && button.index == 0) {
+                back = button; // a summary's matchups page: back to the summary first
+                break;
+            }
+            if (back == null && (button.kind == UI_BACK || button.kind == UI_DEX_BACK)) {
+                back = button;
+            }
+        }
+        if (back == null) {
+            return false;
+        }
+        activate(back);
+        invalidate();
+        return true;
+    }
+
+    private void stepTab(int direction) {
+        int count = TAB_NAMES.length;
+        int next = tab;
+        for (int i = 0; i < count; i++) {
+            next = (next + direction + count) % count;
+            if (next != TAB_BATTLE || state.inBattle) {
+                break;
+            }
+        }
+        if (next == tab) {
+            return;
+        }
+        Button button = new Button();
+        button.kind = UI_TAB;
+        button.index = next;
+        activate(button);
+        focusIndex = -1; // the new tab's first button
+        focusRect.setEmpty();
+        invalidate();
+    }
+
+    // ------------------------------------------------------------------
     // Scrolling lists
     // ------------------------------------------------------------------
 
@@ -2834,6 +3166,7 @@ final class BottomScreenView extends View {
     public boolean onTouchEvent(MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
+                controllerFocus = false; // a touch hides the controller's cursor
                 Button button = buttonAt(event.getX(), event.getY());
                 pressedKind = button != null ? button.kind : 0;
                 pressedIndex = button != null ? button.index : 0;
