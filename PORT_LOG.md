@@ -37,8 +37,11 @@ Rules for this log:
   navigation bar background. `dumpsys activity top` showed every view
   1080 tall and `navigationBarBackground` 0 tall; `dumpsys SurfaceFlinger`
   showed only the game's SurfaceView and its window, both full screen, so
-  the black is drawn inside the window by the decor. Second fix (0.4.5,
-  untested): add that flag before setting the colours.
+  the black is drawn inside the window by the decor. Second fix (0.4.5): add
+  that flag before setting the colours. **Verified on the device
+  (2026-12-18):** the pop-up shows to its bottom edge with no strip
+  (screencap of the CARD tab), save carried over from 0.4.4 (SHA-1
+  `43ab2320...`, backup `port/out/airx-save-backup-2026-12-18-v0.4.4.sav`).
 - **Controller navigation** in the pop-up (`BottomScreenView`, untested): a
   yellow cursor over the same buttons touch uses. D-pad (keys, or hat/stick
   motion turned into presses) moves to the nearest button that way; A
@@ -54,8 +57,8 @@ Rules for this log:
 
 1. 0.4.4 on the Mangmi (owner): controller navigation works well on a first
    try (cursor seen on the device); the black strip is still there in FIT
-   and FULL. Build 0.4.5 and check the strip is gone and the panel's bottom
-   shows; then list scrolling in BAG and DEX, B going back, the map marker.
+   and FULL. 0.4.5 fixed the strip. Still to check: list scrolling in BAG
+   and DEX (cursor and drag), B going back, the map marker, FULL on 0.4.5.
 2. Ask whether dragging a list (or its arrows) scrolled once the panel's
    bottom showed; the owner could only reach the last visible bag item.
 
