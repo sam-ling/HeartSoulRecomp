@@ -40,6 +40,7 @@
 #include "start_menu.h"
 #include "strings.h"
 #include "task.h"
+#include "platform.h"
 #include "platform/dualscreen.h"
 #include "constants/battle.h"
 #include "constants/characters.h"
@@ -2435,6 +2436,20 @@ JNIEXPORT void JNICALL Java_com_heartsoul_recomp_DualScreenBridge_nativeInjectKe
     (void)clazz;
     if (frames > 0)
         DualScreen_InjectKeys(keys & 0x3FF, frames);
+}
+
+JNIEXPORT void JNICALL Java_com_heartsoul_recomp_DualScreenBridge_nativeSetScaleMode(JNIEnv *env, jclass clazz, jint mode)
+{
+    (void)env;
+    (void)clazz;
+    Platform_RequestScaleMode(mode);
+}
+
+JNIEXPORT void JNICALL Java_com_heartsoul_recomp_DualScreenBridge_nativeSetFastForwardMode(JNIEnv *env, jclass clazz, jint mode)
+{
+    (void)env;
+    (void)clazz;
+    Platform_RequestFastForwardMode(mode);
 }
 #endif // __ANDROID__
 

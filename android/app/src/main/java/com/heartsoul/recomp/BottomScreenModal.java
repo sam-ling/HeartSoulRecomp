@@ -19,13 +19,13 @@ import android.widget.FrameLayout;
  * The game keeps running under it, since the companion view needs the game
  * thread for its data and icons.
  */
-final class BottomScreenModal extends FrameLayout {
+final class BottomScreenModal extends FrameLayout implements BottomScreenView.PopupHost {
     private static final int DIM_COLOR = 0xB0000000;
     private static final int DESIGN_WIDTH = 300;
     private static final int DESIGN_HEIGHT = 240;
 
     private final BottomScreenView view;
-    private final boolean full;
+    private boolean full;
 
     BottomScreenModal(Context context, boolean full) {
         super(context);
@@ -38,6 +38,7 @@ final class BottomScreenModal extends FrameLayout {
         setFitsSystemWindows(false);
         view = new BottomScreenView(context);
         view.setFocusable(false);
+        view.setPopupHost(this);
         addView(view, new FrameLayout.LayoutParams(0, 0, Gravity.CENTER));
         setOnClickListener(new View.OnClickListener() {
             @Override
@@ -104,6 +105,20 @@ final class BottomScreenModal extends FrameLayout {
     /** A controller key while open. False when B has nothing to go back from. */
     boolean onControllerKey(int keyCode) {
         return view.onControllerKey(keyCode);
+    }
+
+    @Override
+    public boolean isFullPopup() {
+        return full;
+    }
+
+    /** FIT or FULL, at once (the OPTION tab). */
+    @Override
+    public void setFullPopup(boolean full) {
+        if (this.full != full) {
+            this.full = full;
+            requestLayout();
+        }
     }
 
     void setState(BottomScreenState state) {

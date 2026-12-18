@@ -63,6 +63,12 @@ void Platform_SetWidescreen(bool32 enabled);
 // overworld map layers, so without widescreen they stay black.
 void Platform_SetTallScreen(bool32 enabled);
 
+// From the bottom screen's SETTINGS tab, on another thread; applied before
+// the next frame. Scale: 0 fit, 1 integer, 2 stretch (as HNS_SCALE). Fast
+// forward: 0 hold, 1 toggle, 2 smart (as HNS_FAST_FORWARD).
+void Platform_RequestScaleMode(int mode);
+void Platform_RequestFastForwardMode(int mode);
+
 void Platform_StoreSaveFile(void);
 void Platform_Log(const char *message);
 void Platform_ReportNullTask(u8 taskId, void *creator, const s16 *data);

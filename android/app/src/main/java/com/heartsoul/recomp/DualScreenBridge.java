@@ -68,4 +68,13 @@ public final class DualScreenBridge {
      * decoded it yet (it starts on the first ask).
      */
     public static native int[] nativeGetItemIcon(int item);
+
+    /**
+     * How the picture fills the screen, from the next frame: Settings.SCALE_*
+     * (0 fit, 1 pixel perfect, 2 stretch).
+     */
+    public static native void nativeSetScaleMode(int mode);
+
+    /** What R2 does, from the next frame: Settings.FAST_FORWARD_* (0 hold, 1 toggle, 2 smart). */
+    public static native void nativeSetFastForwardMode(int mode);
 }

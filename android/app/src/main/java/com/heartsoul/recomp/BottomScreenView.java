@@ -38,6 +38,8 @@ import java.util.Set;
  * moves as touch buttons, each marked SUPER, RESISTED or NO EFFECT against
  * the foe's types; and Bag / Pokémon / Run.
  * BAG: the pockets, their items, and the touched item's icon and text.
+ * OPTION: scaling, fast forward and (in the single-screen pop-up) the
+ * pop-up's size, changed at once, mid-game, and kept for the next start.
  *
  * A touch on a battle button only sends a request to the game. What is on
  * screen changes when the next snapshot says the game did.
@@ -70,7 +72,8 @@ final class BottomScreenView extends View {
     private static final int TAB_DEX = 4;
     private static final int TAB_GUIDE = 5;
     private static final int TAB_CARD = 6;
-    private static final String[] TAB_NAMES = { "PARTY", "BATTLE", "BAG", "MAP", "DEX", "GUIDE", "CARD" };
+    private static final int TAB_OPTION = 7;
+    private static final String[] TAB_NAMES = { "PARTY", "BATTLE", "BAG", "MAP", "DEX", "GUIDE", "CARD", "OPTION" };
 
     // Touch targets handled here rather than sent to the game. The battle
     // buttons use DualScreenBridge.TAP_MOVE and TAP_ACTION.
@@ -91,6 +94,27 @@ final class BottomScreenView extends View {
     private static final int UI_DEX_BACK = 114;
     private static final int UI_ENTRY_PAGE = 115;
     private static final int UI_MAP = 116;
+    private static final int UI_SETTING = 117; // index: row * SETTING_STRIDE + choice
+
+    // OPTION rows. The picture is left to the start screen: widescreen moves
+    // the map layers in video memory, which cannot change under a running map.
+    private static final int SETTING_SCALE = 0;
+    private static final int SETTING_FAST_FORWARD = 1;
+    private static final int SETTING_POPUP = 2;
+    private static final int SETTING_STRIDE = 8;
+    private static final String[] SETTING_LABELS = { "SCALING", "FAST FORWARD (R2)", "POP-UP SIZE" };
+    private static final String[][] SETTING_CHOICES = {
+        { "FIT", "PIXEL PERFECT", "STRETCH" },
+        { "HOLD", "TOGGLE", "SMART" },
+        { "FIT", "FULL" },
+    };
+    private static final String[][] SETTING_DESCRIPTIONS = {
+        { "As big as fits, same shape.", "Whole-number zoom: every pixel the same size.",
+            "Fills the screen, changes the shape." },
+        { "Fast forward while R2 is held down.", "R2 turns fast forward on, R2 again turns it off.",
+            "As TOGGLE, but menus run at normal speed." },
+        { "Over the game, full height.", "Over the whole screen." },
+    };
 
     // Palette. Light windows with dark text, as in the game's menus.
     private static final int COLOR_BACKGROUND = 0xFF2E5070;
@@ -147,6 +171,13 @@ final class BottomScreenView extends View {
     // Pocket labels short enough for six across; the game's names otherwise.
     private static final String[] POCKET_SHORT_NAMES = { "ITEMS", "MEDICINE", "BALLS", "TM/HM", "BERRIES", "KEY" };
 
+    /** The single-screen pop-up, whose size the OPTION tab changes. */
+    interface PopupHost {
+        boolean isFullPopup();
+
+        void setFullPopup(boolean full);
+    }
+
     /** A touch target laid out by the last draw. */
     private static final class Button {
         final RectF rect = new RectF();
@@ -167,6 +198,10 @@ final class BottomScreenView extends View {
     private final Rect iconTarget = new Rect();
 
     private BottomScreenState state = new BottomScreenState();
+    /** Null on a second screen: there is no pop-up to size. */
+    private PopupHost popupHost;
+    /** The saved choices, read when OPTION opens. */
+    private Settings settings;
     private TypeChart typeChart;
     private boolean typeChartTried;
     private BagState bag;
@@ -241,6 +276,10 @@ final class BottomScreenView extends View {
         shadowPixels.setFilterBitmap(false);
         shadowPixels.setColorFilter(new PorterDuffColorFilter(0xFF485060, PorterDuff.Mode.SRC_IN));
         gba = GbaText.load(context.getAssets());
+    }
+
+    void setPopupHost(PopupHost host) {
+        popupHost = host;
     }
 
     void setState(BottomScreenState newState) {
@@ -494,6 +533,9 @@ final class BottomScreenView extends View {
             case TAB_CARD:
                 drawCard(canvas, margin, top, width - margin, bottom);
                 break;
+            case TAB_OPTION:
+                drawSettings(canvas, margin, top, width - margin, bottom);
+                break;
             default:
                 if (detailSlot >= 0 && detailSlot < state.party.size()) {
                     drawSummary(canvas, state.party.get(detailSlot), margin, top, width - margin, bottom);
@@ -585,7 +627,121 @@ final class BottomScreenView extends View {
         }
     }
 
-    /** The tabs, in the small font so seven fit. BATTLE opens only during a battle. */
+    // ------------------------------------------------------------------
+    // Option
+    // ------------------------------------------------------------------
+
+    private Settings settings() {
+        if (settings == null) {
+            // The screen size only picks a default picture, which is not
+            // shown or saved here.
+            settings = Settings.load(getContext(), 0, 0);
+        }
+        return settings;
+    }
+
+    private int settingValue(int row) {
+        switch (row) {
+            case SETTING_SCALE:
+                return settings().scale;
+            case SETTING_FAST_FORWARD:
+                return settings().fastForward;
+            default:
+                return popupHost != null && popupHost.isFullPopup() ? Settings.POPUP_FULL : Settings.POPUP_FIT;
+        }
+    }
+
+    /** Applies a choice to the running game at once and saves it for the next start. */
+    private void changeSetting(int row, int choice) {
+        Settings current = settings();
+        try {
+            switch (row) {
+                case SETTING_SCALE:
+                    current.scale = choice;
+                    Settings.saveScale(getContext(), choice);
+                    DualScreenBridge.nativeSetScaleMode(choice);
+                    break;
+                case SETTING_FAST_FORWARD:
+                    current.fastForward = choice;
+                    Settings.saveFastForward(getContext(), choice);
+                    DualScreenBridge.nativeSetFastForwardMode(choice);
+                    break;
+                default:
+                    if (popupHost != null) {
+                        current.popupSize = choice;
+                        Settings.savePopupSize(getContext(), choice);
+                        popupHost.setFullPopup(choice == Settings.POPUP_FULL);
+                    }
+                    break;
+            }
+        } catch (UnsatisfiedLinkError e) {
+            // The game library is not loaded; the choice is still saved.
+        }
+    }
+
+    /**
+     * One window per setting, each with its choices as buttons side by side
+     * and a line on what the chosen one does; a note on the picture under them.
+     */
+    private void drawSettings(Canvas canvas, int left, int top, int right, int bottom) {
+        int gap = GAP * s;
+        int rows = popupHost != null ? 3 : 2;
+        int noteHeight = lineBox(gba.small) + 2 * (PAD_Y + 1) * s;
+        int mainLine = lineBox(gba.main);
+        int wanted = mainLine + s + (mainLine + 4 * s) + s + lineBox(gba.small) + 2 * (PAD_Y + 1) * s;
+        int rowHeight = Math.min(wanted, (bottom - top - noteHeight - rows * gap) / rows);
+        int y = top;
+        for (int row = 0; row < rows; row++) {
+            drawSettingRow(canvas, row, left, y, right, y + rowHeight);
+            y += rowHeight + gap;
+        }
+        window(canvas, left, y, right, y + noteHeight, COLOR_DARK_WINDOW, COLOR_DARK_BORDER);
+        GbaText.Fit note = GbaText.fit(gba.small, "PICTURE changes on the start screen.",
+                right - left - 2 * (PAD_X + 1) * s, noteHeight, s, s, Math.max(1, s - 1));
+        GbaText.drawCentered(canvas, note, (left + right - note.width) / 2, y + noteHeight / 2,
+                TEXT_LIGHT, SHADOW_LIGHT);
+    }
+
+    private void drawSettingRow(Canvas canvas, int row, int left, int top, int right, int bottom) {
+        window(canvas, left, top, right, bottom, COLOR_WINDOW, COLOR_WINDOW_BORDER);
+        int inLeft = left + (PAD_X + 1) * s;
+        int inRight = right - (PAD_X + 1) * s;
+        int mainLine = lineBox(gba.main);
+        int smallLine = lineBox(gba.small);
+        int y = top + (PAD_Y + 1) * s;
+        GbaText.Fit label = GbaText.fit(gba.main, SETTING_LABELS[row], inRight - inLeft, mainLine, s, s,
+                Math.max(1, s - 1));
+        GbaText.drawCentered(canvas, label, inLeft, y + mainLine / 2, TEXT_DARK, SHADOW_DARK);
+        y += mainLine + s;
+
+        String[] choices = SETTING_CHOICES[row];
+        int current = settingValue(row);
+        int buttonsBottom = bottom - (PAD_Y + 1) * s - smallLine - s;
+        int buttonGap = 2 * s;
+        int count = choices.length;
+        int buttonWidth = (inRight - inLeft - (count - 1) * buttonGap) / count;
+        int textScale = GbaText.groupScale(gba.main, choices, buttonWidth - 4 * s, buttonsBottom - y, s, s,
+                Math.max(1, s - 1));
+        for (int i = 0; i < count; i++) {
+            int x = inLeft + i * (buttonWidth + buttonGap);
+            int x2 = i == count - 1 ? inRight : x + buttonWidth;
+            boolean selected = i == current;
+            Button button = addButton(x, y, x2, buttonsBottom, UI_SETTING, row * SETTING_STRIDE + i, true);
+            boolean pressed = isPressed(button);
+            window(canvas, x, y, x2, buttonsBottom,
+                    selected ? COLOR_ACTIVE_WINDOW : pressed ? COLOR_ROW_SELECTED : COLOR_WINDOW,
+                    selected ? COLOR_ACTIVE_BORDER : COLOR_WINDOW_BORDER);
+            GbaText.Fit fit = GbaText.fit(gba.main, choices[i], x2 - x - 4 * s, buttonsBottom - y, textScale, s, 1);
+            GbaText.drawCentered(canvas, fit, (x + x2 - fit.width) / 2, (y + buttonsBottom) / 2,
+                    TEXT_DARK, SHADOW_DARK);
+        }
+
+        String description = current >= 0 && current < count ? SETTING_DESCRIPTIONS[row][current] : "";
+        GbaText.Fit fit = GbaText.fit(gba.small, description, inRight - inLeft, smallLine, s, s, Math.max(1, s - 1));
+        GbaText.drawCentered(canvas, fit, inLeft, buttonsBottom + s + smallLine / 2, TEXT_DARK, SHADOW_DARK);
+    }
+
+    /** The tabs, in the small font so eight fit. BATTLE opens only during a battle. */
     private void drawTabs(Canvas canvas, int left, int top, int right, int bottom) {
         int gap = s;
         int count = TAB_NAMES.length;
@@ -3081,6 +3237,9 @@ final class BottomScreenView extends View {
                 break;
             case UI_TAB:
                 tab = button.index;
+                if (tab == TAB_OPTION) {
+                    settings = null; // read again: the start screen may have changed them
+                }
                 if (tab != TAB_BATTLE) {
                     tabBeforeBattle = tab;
                 }
@@ -3157,6 +3316,9 @@ final class BottomScreenView extends View {
                 mapCell = cell == mapCell ? -1 : cell; // a second touch goes back to the player
                 break;
             }
+            case UI_SETTING:
+                changeSetting(button.index / SETTING_STRIDE, button.index % SETTING_STRIDE);
+                break;
             default:
                 break;
         }

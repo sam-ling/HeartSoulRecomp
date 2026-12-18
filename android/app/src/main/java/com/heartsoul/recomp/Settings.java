@@ -99,6 +99,22 @@ final class Settings {
                 .apply();
     }
 
+    /**
+     * One choice changed during the game (the bottom screen's OPTION tab),
+     * saved alone so the others, the picture above all, stay as they are.
+     */
+    static void saveScale(Context context, int value) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_SCALE, value).apply();
+    }
+
+    static void saveFastForward(Context context, int value) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_FAST_FORWARD, value).apply();
+    }
+
+    static void savePopupSize(Context context, int value) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_POPUP_SIZE, value).apply();
+    }
+
     /** Hands the choices to the game. Call before SDL starts it. */
     void applyToEnvironment() {
         setenv("HNS_WIDESCREEN", picture == PICTURE_ORIGINAL ? "0" : "1");

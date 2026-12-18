@@ -697,6 +697,7 @@ int main(int argc, char **argv)
         double deltaTime;
 
         ProcessEvents();
+        ApplyRequestedSettings();
 
         curGameTime = SDL_GetPerformanceCounter();
         deltaTime = (double)((curGameTime - lastGameTime) / (double)SDL_GetPerformanceFrequency());
@@ -1038,6 +1039,47 @@ static bool sPadFastForward;
 // Whether the right trigger is in. It counts as released only below a lower
 // threshold, so a trigger resting near the line does not toggle twice.
 static bool sPadTriggerIn;
+
+// Changes made on the bottom screen's SETTINGS tab, on Android's UI thread.
+// The main loop applies them before its next frame (ApplyRequestedSettings),
+// since the renderer belongs to its thread. -1: nothing asked.
+static SDL_atomic_t sRequestedScaleMode = { -1 };
+static SDL_atomic_t sRequestedFastForward = { -1 };
+
+void Platform_RequestScaleMode(int mode)
+{
+    if (mode >= SCALE_FIT && mode <= SCALE_STRETCH)
+        SDL_AtomicSet(&sRequestedScaleMode, mode);
+}
+
+void Platform_RequestFastForwardMode(int mode)
+{
+    if (mode >= 0 && mode <= 2)
+        SDL_AtomicSet(&sRequestedFastForward, mode);
+}
+
+static void ApplyRequestedSettings(void)
+{
+    int mode = SDL_AtomicSet(&sRequestedScaleMode, -1);
+
+    if (mode >= 0)
+    {
+        sScaleMode = mode;
+        ApplyScaleMode();
+    }
+    // 0 hold, 1 toggle, 2 smart, as HNS_FAST_FORWARD.
+    mode = SDL_AtomicSet(&sRequestedFastForward, -1);
+    if (mode >= 0)
+    {
+        sFastForwardSmart = mode == 2;
+        sFastForwardToggle = mode != 0;
+        // The new mode starts at normal speed, or fast for HOLD with the
+        // trigger in, so fast forward is never left on with no way to see why.
+        sPadFastForward = !sFastForwardToggle && sPadTriggerIn;
+        if (!speedUp)
+            timeScale = sPadFastForward ? 5.0 : 1.0;
+    }
+}
 
 static u16 PadKeyFromButton(Uint8 button)
 {

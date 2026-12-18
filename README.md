@@ -44,7 +44,7 @@ A status line (name, place, money, badges, play time, fast forward) and seven ta
 
 Everything comes straight from the game's own data, so it is exact for Heart & Soul, including the gym leaders whose teams depend on the order you beat them. On handhelds whose second screen runs its own launcher, such as the RG DS, the bottom screen opens over that launcher and the controller stays on the game.
 
-On a handheld with one screen, such as the Mangmi Air X, the bottom screen is a pop-up over the game. Pull **L2** (or click the left stick) to open it and use the touchscreen for the tabs. **L2**, **B** or a touch outside the panel closes it. The game keeps running underneath, and the controller does not reach it while the pop-up is open. On the start screen, BOTTOM SCREEN then reads **FIT** (the bottom screen's own shape at full height, the default), **FULL** (the whole screen) or **OFF**.
+On a handheld with one screen, such as the Mangmi Air X, the bottom screen is a pop-up over the game. Pull **L2** (or click the left stick) to open it and use the touchscreen for the tabs. **L2**, **B** or a touch outside the panel closes it. The game keeps running underneath, and the controller does not reach it while the pop-up is open. On the start screen, BOTTOM SCREEN then reads **FIT** (the bottom screen's own shape at full height, the default), **FULL** (the whole screen) or **OFF**. The **OPTION** tab, on the pop-up and on a second screen, changes scaling, fast forward and the pop-up's size mid-game, and keeps them for the next start.
 
 <p align="center">
 <img src="port/screenshots/bottom-party.png" width="32%" alt="PARTY tab">
@@ -74,7 +74,7 @@ Your save is `Android/data/com.heartsoul.recomp/files/pokeemerald.sav` on the de
 - The bottom screen's matchups and BEST tags go by types, power and stats only; abilities, items and weather are not counted.
 - In widescreen and zoomed out, a few screens (title, menus, bag, party) keep their GBA size with black bars around them, and in zoomed out battles have bars above and below, as designed.
 - Zoomed out: weather such as rain does not reach the extra rows, and very tall objects can appear at the top edge all at once.
-- Start screen choices apply when the game starts. To change them mid-session, close the app from recent apps and open it again.
+- PICTURE (original, widescreen, zoomed out) applies when the game starts: to change it, close the app from recent apps and open it again. Scaling, fast forward and the pop-up size change at once from the bottom screen's OPTION tab.
 - Game launchers such as Cocoon Shell keep their own artwork for each game and may keep showing an old or default icon after an update. Set it in the launcher (in Cocoon: Edit Game Artwork, then Upload Icon) using [`port/icon/icon-512.png`](port/icon/icon-512.png).
 
 Report problems on the [Issues](../../issues) page with your device model and what you were doing.
