@@ -30,6 +30,10 @@
 #include "wild_encounter.h"
 #include "window.h"
 #include "field_name_box.h"
+#ifdef PORTABLE
+#include "decompress.h"
+#include "fieldmap.h"
+#endif
 #include "constants/abilities.h"
 #include "constants/battle_frontier.h"
 #include "constants/event_objects.h"
@@ -1494,23 +1498,79 @@ static const struct WindowTemplate sMatchCallTextWindow =
 #define TILE_MC_WINDOW    0x270
 #define TILE_POKENAV_ICON 0x279
 
+#ifdef PORTABLE
+// Widescreen moves the map layers' tilemaps down to screenblocks 25-30, so
+// BG0's tiles must stay below 0x240 (see GetOverworldTilemapBufferSize in
+// overworld.c). The call's usual tiles (text 0x200-0x26F, frame 0x270, all
+// eight icon frames from 0x279) ran into BG1's tilemap and turned the map to
+// garbage for as long as the call was up. In widescreen the call takes the
+// message box's text tiles from 0x194 instead (no message box is open during
+// a call, and MatchCall_EndCall reloads the frames it covers), and keeps one
+// icon frame in VRAM, copying the next one in on each turn: 0x194-0x21B, below
+// the map popup's frame at 0x21D.
+#define WIDE_MC_TEXT_BASE        0x194
+#define WIDE_TILE_MC_WINDOW      (WIDE_MC_TEXT_BASE + 28 * 4)
+#define WIDE_TILE_POKENAV_ICON   (WIDE_TILE_MC_WINDOW + 8)
+#define POKENAV_ICON_FRAME_TILES 16
+#define POKENAV_ICON_FRAME_SIZE  (POKENAV_ICON_FRAME_TILES * TILE_SIZE_4BPP)
+
+// The decompressed icon frames while a widescreen call is up, else NULL.
+static u8 *sWideIconFrames;
+
+static u32 GetMatchCallWindowTile(void)
+{
+    return UseWideOverworldBg() ? WIDE_TILE_MC_WINDOW : TILE_MC_WINDOW;
+}
+
+static u32 GetPokenavIconTile(void)
+{
+    return UseWideOverworldBg() ? WIDE_TILE_POKENAV_ICON : TILE_POKENAV_ICON;
+}
+#else
+#define GetMatchCallWindowTile() TILE_MC_WINDOW
+#define GetPokenavIconTile()     TILE_POKENAV_ICON
+#endif
+
 static bool32 MatchCall_LoadGfx(u8 taskId)
 {
     s16 *data = gTasks[taskId].data;
+#ifdef PORTABLE
+    struct WindowTemplate textWindow = sMatchCallTextWindow;
+    if (UseWideOverworldBg())
+        textWindow.baseBlock = WIDE_MC_TEXT_BASE;
+    tWindowId = AddWindow(&textWindow);
+#else
     tWindowId = AddWindow(&sMatchCallTextWindow);
+#endif
     if (tWindowId == WINDOW_NONE)
     {
         DestroyTask(taskId);
         return FALSE;
     }
 
-    if (LoadBgTiles(0, sMatchCallWindow_Gfx, sizeof(sMatchCallWindow_Gfx), TILE_MC_WINDOW) == 0xFFFF)
+    if (LoadBgTiles(0, sMatchCallWindow_Gfx, sizeof(sMatchCallWindow_Gfx), GetMatchCallWindowTile()) == 0xFFFF)
     {
         RemoveWindow(tWindowId);
         DestroyTask(taskId);
         return FALSE;
     }
 
+#ifdef PORTABLE
+    if (UseWideOverworldBg())
+    {
+        TRY_FREE_AND_SET_NULL(sWideIconFrames);
+        sWideIconFrames = Alloc(GetDecompressedDataSize(sPokenavIcon_Gfx));
+        if (sWideIconFrames == NULL)
+        {
+            RemoveWindow(tWindowId);
+            DestroyTask(taskId);
+            return FALSE;
+        }
+        DecompressDataWithHeaderWram(sPokenavIcon_Gfx, sWideIconFrames);
+        LoadBgTiles(0, sWideIconFrames, POKENAV_ICON_FRAME_SIZE, WIDE_TILE_POKENAV_ICON);
+    }
+    else
+#endif
     if (!DecompressAndCopyTileDataToVram(0, sPokenavIcon_Gfx, 0, TILE_POKENAV_ICON, 0))
     {
         RemoveWindow(tWindowId);
@@ -1532,8 +1592,8 @@ static bool32 MatchCall_DrawWindow(u8 taskId)
         return FALSE;
 
     PutWindowTilemap(tWindowId);
-    DrawMatchCallTextBoxBorder_Internal(tWindowId, TILE_MC_WINDOW, 14);
-    WriteSequenceToBgTilemapBuffer(0, (0xF << 12) | TILE_POKENAV_ICON, 1, 15, 4, 4, 17, 1);
+    DrawMatchCallTextBoxBorder_Internal(tWindowId, GetMatchCallWindowTile(), 14);
+    WriteSequenceToBgTilemapBuffer(0, (0xF << 12) | GetPokenavIconTile(), 1, 15, 4, 4, 17, 1);
     tIconTaskId = CreateTask(Task_SpinPokenavIcon, 10);
     CopyWindowToVram(tWindowId, COPYWIN_GFX);
     CopyBgTilemapBufferToVram(0);
@@ -1624,6 +1684,10 @@ static bool32 MatchCall_EndCall(u8 taskId)
     {
         DestroyNamebox();
         ChangeBgY(0, 0, BG_COORD_SET);
+#ifdef PORTABLE
+        // The last icon copy has finished: the DMA queue is idle.
+        TRY_FREE_AND_SET_NULL(sWideIconFrames);
+#endif
         if (!sMatchCallState.triggeredFromScript)
         {
             LoadMessageBoxAndBorderGfx();
@@ -1679,7 +1743,7 @@ void RedrawMatchCallTextBoxBorder(void)
     u32 x = GetWindowAttribute(windowId, WINDOW_TILEMAP_LEFT);
     u32 y = GetWindowAttribute(windowId, WINDOW_TILEMAP_TOP);
     u32 width = GetWindowAttribute(windowId, WINDOW_WIDTH);
-    u32 tileNum = TILE_MC_WINDOW + GetBgAttribute(bg, BG_ATTR_BASETILE);
+    u32 tileNum = GetMatchCallWindowTile() + GetBgAttribute(bg, BG_ATTR_BASETILE);
     u32 paletteId = 14;
 
     FillBgTilemapBufferRect_Palette0(bg, ((paletteId << 12) & 0xF000) | (tileNum + 0), x - 1,     y - 1, 1,     1);
@@ -1733,6 +1797,15 @@ static void Task_SpinPokenavIcon(u8 taskId)
         if (++tSpinStage > 7)
             tSpinStage = 0;
 
+#ifdef PORTABLE
+        if (sWideIconFrames != NULL)
+        {
+            // Widescreen: the tilemap stays put; the next frame's tiles come in.
+            LoadBgTiles(0, sWideIconFrames + tSpinStage * POKENAV_ICON_FRAME_SIZE, POKENAV_ICON_FRAME_SIZE,
+                        WIDE_TILE_POKENAV_ICON);
+            return;
+        }
+#endif
         tTileNum = (tSpinStage * 16) + TILE_POKENAV_ICON;
         WriteSequenceToBgTilemapBuffer(0, tTileNum | ~0xFFF, 1, 15, 4, 4, 17, 1);
         CopyBgTilemapBufferToVram(0);

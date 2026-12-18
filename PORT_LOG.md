@@ -13,6 +13,47 @@ Rules for this log:
 
 ---
 
+## 2026-12-18: map turns to tile garbage during a phone call (widescreen)
+
+### Done
+
+- **Reported:** "when I get a call or similar the whole screen goes
+  pixelated" (Mangmi Air X, 0.4.5, widescreen). Android's recents thumbnail
+  (`adb exec-out screencap`) showed it: the map layers were tile garbage (one
+  tile repeated, scraps of real ones) while the call's window drew correctly.
+  Not mosaic: only the field poison effect sets BG mosaic in the field, and it
+  resets it.
+- **Cause** (`src/match_call.c`): widescreen moves BG1-3's 64x32 tilemaps to
+  screenblocks 25-30 (`GetOverworldTilemapBufferSize`), so BG0's tiles (char
+  base 2) must stay below 0x240, the risk noted in session 3 as "not audited
+  for every Heart & Soul window". The match call put its text at 0x200-0x26F,
+  its frame at 0x270 and all eight 16-tile icon frames from 0x279 (to 0x2F8),
+  right over BG1's tilemap at 0xC800.
+- **Fix, behind `PORTABLE`, widescreen only:** the call's text window uses the
+  message box's tiles from 0x194, its frame 0x204, and one icon frame at
+  0x20C-0x21B; the icon's frames are decompressed to a heap buffer and the next
+  one is copied in on each turn (`Task_SpinPokenavIcon`), freed in
+  `MatchCall_EndCall` once the DMA queue is idle. 0x194-0x21B stays clear of
+  the name box (0x17E-0x193) and the map popup's frame (0x21D-0x23A); the
+  frames it covers (0x200-0x21C) were already overwritten by the vanilla call
+  and are reloaded by `LoadMessageBoxAndBorderGfx` at its end. Not compiled
+  locally (generated graphics are not in this checkout) and not run.
+- Field BG0 tile use found on the way, for the next audit: Yes/No 0x125-0x138,
+  map popup window 0x107 (GEN_3: 30 tiles) and frame 0x21D-0x23A, name box
+  0x17E-0x193, message box 0x194-0x1FF, dialog and standard frames
+  0x200-0x21C.
+
+### Next
+
+1. Build, migrate the save, and the owner waits for a call (or "similar":
+   other scripted calls use the same code) in widescreen: the map stays
+   intact, the icon spins, the frame and text look right, and messages
+   afterwards have their frames.
+2. "Or similar": if another event garbles the map, screenshot it while it is
+   up; the other Heart & Soul field windows are still unaudited against 0x240.
+
+---
+
 ## 2026-12-18: pop-up on the device; controller navigation; black strip
 
 ### Done
