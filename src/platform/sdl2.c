@@ -6,8 +6,10 @@
 #include <stdio.h>
 #include <time.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #ifndef _WIN32
 #include <unistd.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <ucontext.h>
 #include <dlfcn.h>
@@ -17,6 +19,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <xinput.h>
+#include <direct.h>
 #endif
 
 #ifdef __ANDROID__
@@ -42,6 +45,7 @@
 #include "m4a.h"
 #include "cgb_audio.h"
 #include "gba/flash_internal.h"
+#include "save.h"
 #include "platform/dma.h"
 #include "platform/framedraw.h"
 #include "platform/system.h"
@@ -72,7 +76,14 @@ static bool sFastForwardToggle;
 static bool sFastForwardSmart;
 struct SiiRtcInfo internalClock;
 
-static FILE *sSaveFile = NULL;
+// The save, and the last few saves in backups/ (1 is the newest). On Android
+// they are in the app's external files folder; StartScreenView's EXPORT SAVE
+// and IMPORT SAVE (SaveFiles.java) use the same names.
+#define SAVE_PATH "pokeemerald.sav"
+#define SAVE_BACKUP_DIR "backups"
+#define SAVE_BACKUP_COUNT 5
+// False when the save cannot be written (see ReadSaveFile): saving is off.
+static bool sSaveWritable;
 
 extern void AgbMain(void);
 extern void MainLoop(void);
@@ -82,9 +93,8 @@ int DoMain(void *param);
 void ProcessEvents(void);
 void VDraw(SDL_Texture *texture);
 
-static void ReadSaveFile(char *path);
+static void ReadSaveFile(const char *path);
 static void StoreSaveFile(void);
-static void CloseSaveFile(void);
 
 static void UpdateInternalClock(void);
 
@@ -553,7 +563,7 @@ int main(int argc, char **argv)
     }
 #endif
 
-    ReadSaveFile("pokeemerald.sav");
+    ReadSaveFile(SAVE_PATH);
 
     if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) < 0)
     {
@@ -675,7 +685,6 @@ int main(int argc, char **argv)
     {
         int result = RunHeadless(strtoul(headlessFrames, NULL, 10));
 
-        CloseSaveFile();
         SDL_Quit();
         return result;
     }
@@ -758,28 +767,27 @@ int main(int argc, char **argv)
         SDL_RenderPresent(sdlRenderer);
     }
 
-    CloseSaveFile();
-
     SDL_DestroyWindow(sdlWindow);
     SDL_Quit();
     return 0;
 }
 
-static void ReadSaveFile(char *path)
+static void ReadSaveFile(const char *path)
 {
     // Check whether the saveFile exists, and create it if not
-    sSaveFile = fopen(path, "r+b");
-    if (sSaveFile == NULL)
+    FILE *saveFile = fopen(path, "r+b");
+    if (saveFile == NULL)
     {
-        sSaveFile = fopen(path, "w+b");
+        saveFile = fopen(path, "w+b");
     }
-    if (sSaveFile == NULL)
+    if (saveFile == NULL)
     {
         // Neither readable and writable nor creatable (a save copied in by
         // another user, say). Load what can be read and do not save.
         FILE *readOnly = fopen(path, "rb");
         int bytesRead = 0;
-        fprintf(stderr, "save file %s cannot be opened for writing; saving is off\n", path);
+        SDL_Log("save file %s cannot be opened for writing; saving is off", path);
+        sSaveWritable = false;
         if (readOnly != NULL)
         {
             bytesRead = fread(FLASH_BASE, 1, sizeof(FLASH_BASE), readOnly);
@@ -789,16 +797,18 @@ static void ReadSaveFile(char *path)
             FLASH_BASE[i] = 0xFF;
         return;
     }
+    sSaveWritable = true;
 
-    fseek(sSaveFile, 0, SEEK_END);
-    int fileSize = ftell(sSaveFile);
-    fseek(sSaveFile, 0, SEEK_SET);
+    fseek(saveFile, 0, SEEK_END);
+    int fileSize = ftell(saveFile);
+    fseek(saveFile, 0, SEEK_SET);
 
     // Only read as many bytes as fit inside the buffer
     // or as many bytes as are in the file
     int bytesToRead = (fileSize < sizeof(FLASH_BASE)) ? fileSize : sizeof(FLASH_BASE);
 
-    int bytesRead = fread(FLASH_BASE, 1, bytesToRead, sSaveFile);
+    int bytesRead = fread(FLASH_BASE, 1, bytesToRead, saveFile);
+    fclose(saveFile);
 
     // Fill the buffer if the savefile was just created or smaller than the buffer itself
     for (int i = bytesRead; i < sizeof(FLASH_BASE); i++)
@@ -807,19 +817,135 @@ static void ReadSaveFile(char *path)
     }
 }
 
-static void StoreSaveFile()
+// Writes the whole save to path. It goes to path.tmp first and replaces path
+// only once it is on the disk, so a crash or Android closing the app in the
+// middle leaves the old file, not half of each.
+static bool WriteSaveTo(const char *path)
 {
-    if (sSaveFile != NULL)
+    char tempPath[64];
+    FILE *file;
+    bool ok;
+
+    snprintf(tempPath, sizeof(tempPath), "%s.tmp", path);
+    file = fopen(tempPath, "wb");
+    if (file == NULL)
     {
-        fseek(sSaveFile, 0, SEEK_SET);
-        fwrite(FLASH_BASE, 1, sizeof(FLASH_BASE), sSaveFile);
-        // Android kills apps rather than letting them exit, so anything left in
-        // the stdio buffer would be lost. Write it to the disk now.
-        fflush(sSaveFile);
-#ifndef _WIN32
-        fsync(fileno(sSaveFile));
-#endif
+        SDL_Log("cannot write %s", tempPath);
+        return false;
     }
+    ok = fwrite(FLASH_BASE, 1, sizeof(FLASH_BASE), file) == sizeof(FLASH_BASE);
+    // Android kills apps rather than letting them exit, so anything left in
+    // the stdio buffer would be lost. Write it to the disk now.
+    ok = fflush(file) == 0 && ok;
+#ifndef _WIN32
+    ok = fsync(fileno(file)) == 0 && ok;
+#endif
+    ok = fclose(file) == 0 && ok;
+    if (!ok)
+    {
+        SDL_Log("writing %s failed", tempPath);
+        remove(tempPath);
+        return false;
+    }
+#ifdef _WIN32
+    remove(path);
+#endif
+    if (rename(tempPath, path) != 0)
+    {
+        SDL_Log("cannot replace %s", path);
+        remove(tempPath);
+        return false;
+    }
+    return true;
+}
+
+// Makes the renames in a folder stick, as fsync does for a file's contents.
+static void SyncFolder(const char *path)
+{
+#ifndef _WIN32
+    int fd = open(path, O_RDONLY);
+
+    if (fd >= 0)
+    {
+        fsync(fd);
+        close(fd);
+    }
+#endif
+}
+
+// An erased save (Clear Save Data, or one never saved) has no signed sector.
+static bool SaveHasData(void)
+{
+    for (int i = 0; i + SECTOR_SIZE <= sizeof(FLASH_BASE); i += SECTOR_SIZE)
+    {
+        u32 signature;
+
+        memcpy(&signature, FLASH_BASE + i + SECTOR_SIGNATURE_OFFSET, sizeof(signature));
+        if (signature == SECTOR_SIGNATURE)
+            return true;
+    }
+    return false;
+}
+
+static void BackupPath(char *path, size_t size, int number)
+{
+    snprintf(path, size, SAVE_BACKUP_DIR "/pokeemerald-%d.sav", number);
+}
+
+// True when the newest backup already holds this save. The game stores the
+// save twice for one save, and the copies should not push out older saves.
+static bool SameAsNewestBackup(void)
+{
+    static u8 sBackup[sizeof(FLASH_BASE)];
+    char path[64];
+    FILE *file;
+    size_t bytesRead;
+
+    BackupPath(path, sizeof(path), 1);
+    file = fopen(path, "rb");
+    if (file == NULL)
+        return false;
+    bytesRead = fread(sBackup, 1, sizeof(sBackup), file);
+    fclose(file);
+    return bytesRead == sizeof(sBackup) && memcmp(sBackup, FLASH_BASE, sizeof(sBackup)) == 0;
+}
+
+// Keeps the last SAVE_BACKUP_COUNT saves in backups/, newest first, so a
+// damaged save or a save over the wrong file can be undone (IMPORT SAVE on
+// the start screen lists them).
+static void BackUpSave(void)
+{
+    char from[64];
+    char to[64];
+
+    if (!SaveHasData() || SameAsNewestBackup())
+        return;
+#ifdef _WIN32
+    _mkdir(SAVE_BACKUP_DIR);
+#else
+    mkdir(SAVE_BACKUP_DIR, 0777);
+#endif
+    BackupPath(to, sizeof(to), SAVE_BACKUP_COUNT);
+    remove(to);
+    for (int i = SAVE_BACKUP_COUNT - 1; i >= 1; i--)
+    {
+        BackupPath(from, sizeof(from), i);
+        BackupPath(to, sizeof(to), i + 1);
+        rename(from, to);
+    }
+    BackupPath(to, sizeof(to), 1);
+    WriteSaveTo(to);
+    SyncFolder(SAVE_BACKUP_DIR);
+}
+
+static void StoreSaveFile(void)
+{
+    if (!sSaveWritable)
+        return;
+    if (!WriteSaveTo(SAVE_PATH))
+        return;
+    SyncFolder(".");
+    BackUpSave();
 }
 
 // Goes to logcat on Android (tag SDL/APP) and to standard error elsewhere.
@@ -855,7 +981,7 @@ void Platform_StoreSaveFile(void)
 void Platform_ReadFlash(u16 sectorNum, u32 offset, u8 *dest, u32 size)
 {
     DBGPRINTF("ReadFlash(sectorNum=0x%04X,offset=0x%08X,size=0x%02X)\n",sectorNum,offset,size);
-    FILE * savefile = fopen("pokeemerald.sav", "r+b");
+    FILE * savefile = fopen(SAVE_PATH, "rb");
     if (savefile == NULL)
     {
         puts("Error opening save file.");
@@ -886,13 +1012,6 @@ void Platform_QueueAudio(float *audioBuffer, s32 samplesPerFrame)
 }
 
 
-static void CloseSaveFile()
-{
-    if (sSaveFile != NULL)
-    {
-        fclose(sSaveFile);
-    }
-}
 
 // Key mappings
 #define KEY_A_BUTTON      SDLK_z
