@@ -33,7 +33,7 @@ android {
         applicationId 'com.heartsoul.recomp'
         minSdk 26
         targetSdk 34
-        versionCode 8
+        versionCode 9
         versionName portVersionName
 
         ndk {
