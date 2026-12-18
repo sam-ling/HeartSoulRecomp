@@ -16,7 +16,7 @@ This is a fan project. It is not affiliated with or endorsed by Nintendo, Game F
 2. Open it and allow installing from unknown sources when Android asks.
 3. Launch **Heart & Soul**.
 
-**Updating:** install the new APK over the old one. Your save is kept. Do not uninstall first, because uninstalling deletes the save. The title screen shows which version you are running, after Heart & Soul's own: `v2.0.6 RECOMP 0.4.0`.
+**Updating:** install the new APK over the old one. Your save is kept. Do not uninstall first, because uninstalling deletes the save. If you have to (Android refuses an APK signed with a different key), EXPORT SAVE first and IMPORT SAVE after. The title screen shows which version you are running, after Heart & Soul's own: `v2.0.6 RECOMP 0.4.0`.
 
 Requirements: Android 8 or newer on an ARM device. The APK contains both a 64-bit (`arm64-v8a`) and a 32-bit (`armeabi-v7a`) build, and Android picks the right one, so it also installs on 64-bit-only systems such as some custom handheld firmware.
 
@@ -64,7 +64,7 @@ Screenshots from the Thor's 1240×1080 bottom screen. The party, summary and bat
 
 ## Saves
 
-Your save is `Android/data/com.heartsoul.recomp/files/pokeemerald.sav` on the device's storage. Copy it somewhere safe from time to time with a file manager or `adb pull`. **Uninstalling the app deletes it.** Saves are not compatible with the GBA version or emulators.
+Your save is `Android/data/com.heartsoul.recomp/files/pokeemerald.sav` on the device's storage. **Uninstalling the app deletes it**, with its backups. To keep it, use **EXPORT SAVE** on the start screen (left of START GAME): it copies the save to a file you choose, such as one in Downloads. **IMPORT SAVE** (right of START GAME) loads a save from a file, or from one of the backups, after asking first; the save it replaces is kept as a backup. Every save in the game also keeps a copy in `backups/` next to the save, the last 5, so a damaged save or a save over the wrong file can be undone with IMPORT SAVE. Saves are not compatible with the GBA version or emulators, so import only saves from this app.
 
 ## Known issues
 

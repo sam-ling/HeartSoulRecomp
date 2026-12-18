@@ -17,11 +17,17 @@ import java.util.Locale;
  *
  * Works with a controller (the d-pad chooses and changes, A changes or
  * starts, START starts from anywhere) and by touch. The cursor starts on
- * START GAME, so A plays straight away with the last choices.
+ * START GAME, so A plays straight away with the last choices. EXPORT SAVE
+ * and IMPORT SAVE sit either side of START GAME (left and right reach them),
+ * so they take no height from the options.
  */
 final class StartScreenView extends View {
     interface Listener {
         void onStartGame(Settings settings);
+
+        void onExportSave();
+
+        void onImportSave();
     }
 
     // Design size in GBA pixels that the scale is chosen from.
@@ -44,6 +50,14 @@ final class StartScreenView extends View {
     private static final int ROW_START = 4;
     private static final int ROW_COUNT = 5;
     private static final int OPTION_ROWS = 4;
+
+    // The buttons on the START GAME row, left to right.
+    private static final int BUTTON_EXPORT = 0;
+    private static final int BUTTON_START = 1;
+    private static final int BUTTON_IMPORT = 2;
+    private static final int BUTTON_COUNT = 3;
+    // Each save button's share of the row's width, in percent.
+    private static final int SAVE_BUTTON_PERCENT = 23;
 
     // The bottom screen's palette.
     private static final int COLOR_BACKGROUND = 0xFF2E5070;
@@ -92,9 +106,14 @@ final class StartScreenView extends View {
     private final Paint fallbackText = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF[] rowRects = new RectF[ROW_COUNT];
     private final int[] valueLeft = new int[ROW_COUNT];
+    private final RectF[] buttonRects = new RectF[BUTTON_COUNT];
 
     private int row = ROW_START;
+    private int button = BUTTON_START;
     private int pressedRow = -1;
+    private int pressedButton = -1;
+    /** What the last export or import did, shown under the save buttons. */
+    private String saveMessage;
     private boolean started;
     /** The pixel scale of the current draw. */
     private int s = 1;
@@ -110,6 +129,9 @@ final class StartScreenView extends View {
         this.listener = listener;
         for (int i = 0; i < ROW_COUNT; i++) {
             rowRects[i] = new RectF();
+        }
+        for (int i = 0; i < BUTTON_COUNT; i++) {
+            buttonRects[i] = new RectF();
         }
         fill.setAntiAlias(false);
         gba = GbaText.load(context.getAssets());
@@ -292,16 +314,25 @@ final class StartScreenView extends View {
     }
 
     private void drawStartButton(Canvas canvas, int left, int top, int right, int bottom) {
-        boolean selected = row == ROW_START;
-        boolean pressed = pressedRow == ROW_START;
         rowRects[ROW_START].set(left, top, right, bottom);
+        int sideWidth = (right - left) * SAVE_BUTTON_PERCENT / 100;
+        int gap = GAP * s;
+        buttonRects[BUTTON_EXPORT].set(left, top, left + sideWidth, bottom);
+        buttonRects[BUTTON_START].set(left + sideWidth + gap, top, right - sideWidth - gap, bottom);
+        buttonRects[BUTTON_IMPORT].set(right - sideWidth, top, right, bottom);
+        drawSaveButton(canvas, BUTTON_EXPORT, "EXPORT", "SAVE");
+        drawSaveButton(canvas, BUTTON_IMPORT, "IMPORT", "SAVE");
+
+        RectF r = buttonRects[BUTTON_START];
+        boolean selected = row == ROW_START && button == BUTTON_START;
+        boolean pressed = pressedRow == ROW_START && pressedButton == BUTTON_START;
         int inset = 2 * s;
         if (selected) {
-            window(canvas, left, top, right, bottom, COLOR_CURSOR, COLOR_CURSOR);
+            window(canvas, (int) r.left, top, (int) r.right, bottom, COLOR_CURSOR, COLOR_CURSOR);
         }
-        int bLeft = left + inset;
+        int bLeft = (int) r.left + inset;
         int bTop = top + inset;
-        int bRight = right - inset;
+        int bRight = (int) r.right - inset;
         int bBottom = bottom - inset;
         window(canvas, bLeft, bTop, bRight, bBottom, pressed ? COLOR_START : COLOR_START_LIGHT, COLOR_START_DARK);
         if (!pressed) {
@@ -310,6 +341,39 @@ final class StartScreenView extends View {
         GbaText.Fit label = GbaText.fit(gba.main, "START GAME", bRight - bLeft - 4 * s, bBottom - bTop, 2 * s, s, s);
         GbaText.drawCentered(canvas, label, (bLeft + bRight - label.width) / 2, (bTop + bBottom - 2 * s) / 2,
                 TEXT_DARK, SHADOW_DARK);
+    }
+
+    /** A plain window button with two lines of small text. */
+    private void drawSaveButton(Canvas canvas, int which, String first, String second) {
+        RectF r = buttonRects[which];
+        boolean selected = row == ROW_START && button == which;
+        boolean pressed = pressedRow == ROW_START && pressedButton == which;
+        int left = (int) r.left;
+        int top = (int) r.top;
+        int right = (int) r.right;
+        int bottom = (int) r.bottom;
+        int inset = 2 * s;
+        if (selected) {
+            window(canvas, left, top, right, bottom, COLOR_CURSOR, COLOR_CURSOR);
+        }
+        int bLeft = left + inset;
+        int bTop = top + inset;
+        int bRight = right - inset;
+        int bBottom = bottom - inset;
+        window(canvas, bLeft, bTop, bRight, bBottom, pressed ? COLOR_ACTIVE_WINDOW : COLOR_WINDOW,
+                selected ? COLOR_ACTIVE_BORDER : COLOR_WINDOW_BORDER);
+        // The font's line box has room above and below the letters, so two
+        // lines a little closer than a box apart still fit the button.
+        int smallLine = gba.small[0].boxHeight * s;
+        int spacing = (bBottom - bTop - s) / 2;
+        int center = (bTop + bBottom - s) / 2;
+        String[] lines = { first, second };
+        int scale = GbaText.groupScale(gba.small, lines, bRight - bLeft - 2 * s, smallLine, s, s, 1);
+        for (int i = 0; i < 2; i++) {
+            GbaText.Fit fit = GbaText.fit(gba.small, lines[i], bRight - bLeft - 2 * s, smallLine, scale, s, 1);
+            int y = i == 0 ? center - spacing / 2 : center + spacing / 2;
+            GbaText.drawCentered(canvas, fit, (bLeft + bRight - fit.width) / 2, y, TEXT_DARK, SHADOW_DARK);
+        }
     }
 
     private void drawFooter(Canvas canvas, int left, int top, int right, int bottom) {
@@ -390,6 +454,14 @@ final class StartScreenView extends View {
                 }
                 break;
             default:
+                if (button == BUTTON_EXPORT) {
+                    return new String[] { "Copies your save to a file you choose.",
+                            saveMessage != null ? saveMessage : "Keep it safe before uninstalling." };
+                }
+                if (button == BUTTON_IMPORT) {
+                    return new String[] { "Loads a save from a file or a backup.",
+                            saveMessage != null ? saveMessage : "Your current save is backed up first." };
+                }
                 first = "Changes apply when the game starts.";
                 break;
         }
@@ -484,6 +556,35 @@ final class StartScreenView extends View {
         invalidate();
     }
 
+    /** Shows what an export or import did, under the save buttons. */
+    void showSaveMessage(String message) {
+        saveMessage = message;
+        invalidate();
+    }
+
+    private void press(int which) {
+        switch (which) {
+            case BUTTON_EXPORT:
+                listener.onExportSave();
+                break;
+            case BUTTON_IMPORT:
+                listener.onImportSave();
+                break;
+            default:
+                start();
+                break;
+        }
+    }
+
+    private void moveButton(int direction) {
+        int next = Math.max(0, Math.min(BUTTON_COUNT - 1, button + direction));
+        if (next != button) {
+            button = next;
+            saveMessage = null;
+            invalidate();
+        }
+    }
+
     private void start() {
         if (started) {
             return;
@@ -498,17 +599,27 @@ final class StartScreenView extends View {
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_UP:
                 row = (row + ROW_COUNT - 1) % ROW_COUNT;
+                button = BUTTON_START;
                 invalidate();
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
                 row = (row + 1) % ROW_COUNT;
+                button = BUTTON_START;
                 invalidate();
                 return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
-                change(-1);
+                if (row == ROW_START) {
+                    moveButton(-1);
+                } else {
+                    change(-1);
+                }
                 return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                change(1);
+                if (row == ROW_START) {
+                    moveButton(1);
+                } else {
+                    change(1);
+                }
                 return true;
             case KeyEvent.KEYCODE_BUTTON_A:
             case KeyEvent.KEYCODE_DPAD_CENTER:
@@ -516,7 +627,7 @@ final class StartScreenView extends View {
             case KeyEvent.KEYCODE_NUMPAD_ENTER:
                 if (!repeat) {
                     if (row == ROW_START) {
-                        start();
+                        press(button);
                     } else {
                         change(1);
                     }
@@ -531,11 +642,21 @@ final class StartScreenView extends View {
                 // Handled so Android does not turn it into Back and close the
                 // app on a pad whose A and B are the other way round.
                 row = ROW_START;
+                button = BUTTON_START;
                 invalidate();
                 return true;
             default:
                 return super.onKeyDown(keyCode, event);
         }
+    }
+
+    private int buttonAt(float x, float y) {
+        for (int i = 0; i < BUTTON_COUNT; i++) {
+            if (buttonRects[i].contains(x, y)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private int rowAt(float x, float y) {
@@ -552,6 +673,17 @@ final class StartScreenView extends View {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 pressedRow = rowAt(event.getX(), event.getY());
+                pressedButton = -1;
+                if (pressedRow == ROW_START) {
+                    pressedButton = buttonAt(event.getX(), event.getY());
+                    if (pressedButton < 0) {
+                        // The gap between two buttons.
+                        pressedRow = -1;
+                    } else if (pressedButton != button) {
+                        button = pressedButton;
+                        saveMessage = null;
+                    }
+                }
                 if (pressedRow >= 0) {
                     row = pressedRow;
                 }
@@ -559,11 +691,16 @@ final class StartScreenView extends View {
                 return true;
             case MotionEvent.ACTION_UP: {
                 int released = rowAt(event.getX(), event.getY());
+                int releasedButton = released == ROW_START ? buttonAt(event.getX(), event.getY()) : -1;
                 int was = pressedRow;
+                int wasButton = pressedButton;
                 pressedRow = -1;
+                pressedButton = -1;
                 if (released >= 0 && released == was) {
                     if (released == ROW_START) {
-                        start();
+                        if (releasedButton >= 0 && releasedButton == wasButton) {
+                            press(releasedButton);
+                        }
                     } else {
                         // The left half of the value goes back, anything else forward.
                         RectF r = rowRects[released];
@@ -577,6 +714,7 @@ final class StartScreenView extends View {
             }
             case MotionEvent.ACTION_CANCEL:
                 pressedRow = -1;
+                pressedButton = -1;
                 invalidate();
                 return true;
             default:
