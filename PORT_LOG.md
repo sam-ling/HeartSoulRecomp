@@ -13,6 +13,46 @@ Rules for this log:
 
 ---
 
+## 2026-12-19: OPTION tab, settings without restarting (0.4.8)
+
+### Done
+
+- **OPTION tab** (8th tab, `BottomScreenView`): SCALING (FIT / PIXEL
+  PERFECT / STRETCH), FAST FORWARD (HOLD / TOGGLE / SMART) and, in the
+  single-screen pop-up only, POP-UP SIZE (FIT / FULL). Choices are buttons,
+  so touch and the controller's spatial navigation both work. A choice
+  applies at once and is saved alone (`Settings.saveScale` and friends), so
+  the start screen shows it next time and the picture key is never written.
+- **Native:** `Platform_RequestScaleMode` / `Platform_RequestFastForwardMode`
+  (`sdl2.c`, JNI in `dualscreen_bridge.c`) store the request atomically; the
+  main loop applies it after `ProcessEvents` (`ApplyRequestedSettings`),
+  because the SDL renderer belongs to that thread. A fast forward mode
+  change resets fast forward to off (or on for HOLD with R2 in).
+- **Pop-up size:** `BottomScreenModal.setFullPopup` relayouts the panel.
+- **Left out, decided with the owner:** PICTURE stays start-screen only
+  (widescreen moves BG1-3 tilemaps to screenblocks 25-30; changing it under
+  a running map is the phone-call bug again). BOTTOM SCREEN ON/OFF is not
+  offered mid-game: turning it off from the screen that holds the tab would
+  leave no way back until a restart.
+- The owner also asked about MAP quick actions (Fly by touching a town,
+  Repel, Escape Rope) and chose to leave them for now. Findings for later:
+  HnS offers Fly with HM02 in the bag plus a party mon able to learn it
+  (`party_menu.c` ~2957); Escape Rope works through the registered-item
+  field path (`SetUpItemUseOnFieldCallback`, `tUsingRegisteredKeyItem`);
+  Repel's `ItemUseOutOfBattle_Repel` assumes the bag and needs a field
+  version.
+- Not compiled locally.
+
+### Next
+
+1. Build 0.4.8 (it includes 0.4.7's save backups and EXPORT/IMPORT). On the
+   device: OPTION tab label fits beside the other seven; each scaling choice
+   changes the picture at once; each fast forward mode behaves on R2; FIT /
+   FULL resizes the pop-up while open; choices show on the start screen
+   after a restart. Then the checks from the 0.4.7 entry.
+
+---
+
 ## 2026-12-19: save backups, EXPORT SAVE and IMPORT SAVE (0.4.7)
 
 ### Done
