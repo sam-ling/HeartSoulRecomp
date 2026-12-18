@@ -13,6 +13,54 @@ Rules for this log:
 
 ---
 
+## 2026-12-19: save backups, EXPORT SAVE and IMPORT SAVE (0.4.7)
+
+### Done
+
+- **Safe save writes** (`src/platform/sdl2.c`, platform code): `StoreSaveFile`
+  now writes the whole save to `pokeemerald.sav.tmp`, fsyncs it, renames it
+  over `pokeemerald.sav` and fsyncs the folder. Before, the file was kept open
+  and rewritten in place. `ReadSaveFile` no longer keeps a handle open.
+- **Backups:** after each save a copy goes to `backups/pokeemerald-1.sav`
+  (newest), older ones move up to `-5`. The game stores one save twice
+  (`HandleSavingData` and `TrySavingData`); a store identical to backup 1 is
+  skipped, and so is an erased save (no sector signed `0x08012025`, as after
+  Clear Save Data), so neither pushes out a real backup. Checked on the Mac
+  by building the new functions into a test harness with stubs and running
+  7 saves, each stored twice, then an erase, over the real Mangmi save:
+  5 distinct backups, newest first, no `.tmp` left, nothing backed up for
+  the erase.
+- **EXPORT SAVE / IMPORT SAVE** either side of START GAME (`StartScreenView`,
+  `StartActivity`, new `SaveFiles.java`), so the start screen keeps its
+  height and the Thor its 5x scale. Left/right on the START row reach them.
+  Export: `ACTION_CREATE_DOCUMENT`, default name
+  `heartsoul-YYYY-MM-DD-HHMM.sav`. Import: a list of "Choose a file…" plus
+  the backups (the file picker cannot reach `Android/data` on Android 11+),
+  then a check (exactly 128 KB, at least one signed sector), a confirm
+  dialog, and the current save pushed into the backups before the new one
+  is written the same safe way. The result shows under the buttons and in
+  a toast. Saves are only replaced from the start screen, before the game
+  has the file open.
+- README: save section and Updating note.
+- Crash reports on the next launch were considered and dropped by the
+  owner: they will note what they were doing when it crashes.
+- Not compiled locally (no JDK; generated graphics missing), so GitHub
+  Actions is the first compile of the Java and of `sdl2.c`.
+
+### Next
+
+1. On a device with 0.4.7: export a save, import it back, import a backup,
+   check a save in the game makes `backups/pokeemerald-1.sav`, and that the
+   buttons work with the controller and by touch. Check the system file
+   picker and the dialogs answer A and B.
+2. Once checked, the next update can go export, uninstall, install, import,
+   with no adb.
+3. The signing key (see older entries), so updates stop needing an uninstall.
+4. From the last entry: message box frames after a call; BAG scrolling;
+   FULL pop-up on 0.4.5 or later.
+
+---
+
 ## 2026-12-18: map turns to tile garbage during a phone call (widescreen)
 
 ### Done
