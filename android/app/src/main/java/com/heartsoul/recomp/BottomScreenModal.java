@@ -12,20 +12,23 @@ import android.widget.FrameLayout;
  * and opens and closes it from the controller; a touch on the dimmed game
  * around the panel closes it too.
  *
- * The panel keeps the bottom screen's design shape (300x240) and fills as
- * much of the display's height as it can. The game keeps running under it,
- * since the companion view needs the game thread for its data and icons.
+ * FIT keeps the bottom screen's design shape (300x240) at the display's full
+ * height, since the view's scale steps follow the height on a wide screen;
+ * touching the bars at the sides closes it. FULL covers the whole display.
+ * The game keeps running under it, since the companion view needs the game
+ * thread for its data and icons.
  */
 final class BottomScreenModal extends FrameLayout {
     private static final int DIM_COLOR = 0xB0000000;
     private static final int DESIGN_WIDTH = 300;
     private static final int DESIGN_HEIGHT = 240;
-    private static final float SCREEN_SHARE = 0.94f;
 
     private final BottomScreenView view;
+    private final boolean full;
 
-    BottomScreenModal(Context context) {
+    BottomScreenModal(Context context, boolean full) {
         super(context);
+        this.full = full;
         setBackgroundColor(DIM_COLOR);
         setVisibility(GONE);
         // Key focus must stay on SDL's surface; the activity routes keys.
@@ -45,12 +48,14 @@ final class BottomScreenModal extends FrameLayout {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int width = MeasureSpec.getSize(widthMeasureSpec);
         int height = MeasureSpec.getSize(heightMeasureSpec);
-        int panelHeight = Math.round(height * SCREEN_SHARE);
-        int panelWidth = panelHeight * DESIGN_WIDTH / DESIGN_HEIGHT;
-        int maxWidth = Math.round(width * SCREEN_SHARE);
-        if (panelWidth > maxWidth) {
-            panelWidth = maxWidth;
-            panelHeight = panelWidth * DESIGN_HEIGHT / DESIGN_WIDTH;
+        int panelWidth = width;
+        int panelHeight = height;
+        if (!full) {
+            panelWidth = height * DESIGN_WIDTH / DESIGN_HEIGHT;
+            if (panelWidth > width) {
+                panelWidth = width;
+                panelHeight = width * DESIGN_HEIGHT / DESIGN_WIDTH;
+            }
         }
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) view.getLayoutParams();
         if (params.width != panelWidth || params.height != panelHeight) {

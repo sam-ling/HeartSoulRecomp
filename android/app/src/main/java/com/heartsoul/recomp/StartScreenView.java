@@ -196,7 +196,7 @@ final class StartScreenView extends View {
         String[] values = {
             PICTURE_NAMES[settings.picture],
             SCALE_NAMES[settings.scale],
-            settings.bottomScreen ? "ON" : "OFF",
+            bottomScreenName(),
             FAST_FORWARD_NAMES[settings.fastForward],
         };
         // Labels share a size, and so do the values, so the rows line up.
@@ -320,6 +320,17 @@ final class StartScreenView extends View {
                 SHADOW_LIGHT);
     }
 
+    /** ON or OFF; on a device with one screen, the pop-up's size or OFF. */
+    private String bottomScreenName() {
+        if (!settings.bottomScreen) {
+            return "OFF";
+        }
+        if (hasSecondScreen) {
+            return "ON";
+        }
+        return settings.popupSize == Settings.POPUP_FULL ? "FULL" : "FIT";
+    }
+
     /** Two lines about the selected row. The second is the numbers. */
     private String[] describe() {
         String first;
@@ -352,7 +363,13 @@ final class StartScreenView extends View {
                 break;
             case ROW_BOTTOM:
                 if (!hasSecondScreen) {
-                    first = "No second screen found on this device.";
+                    if (!settings.bottomScreen) {
+                        first = "One screen: L2 does nothing.";
+                    } else if (settings.popupSize == Settings.POPUP_FULL) {
+                        first = "One screen: L2 opens it over the whole screen.";
+                    } else {
+                        first = "One screen: L2 opens it over the game, full height.";
+                    }
                 } else if (settings.bottomScreen) {
                     first = "Party and battle buttons on the second screen.";
                 } else {
@@ -444,7 +461,17 @@ final class StartScreenView extends View {
                 settings.scale = (settings.scale + direction + Settings.SCALE_COUNT) % Settings.SCALE_COUNT;
                 break;
             case ROW_BOTTOM:
-                settings.bottomScreen = !settings.bottomScreen;
+                if (hasSecondScreen) {
+                    settings.bottomScreen = !settings.bottomScreen;
+                } else {
+                    // One screen: FIT, FULL, OFF.
+                    int choice = settings.bottomScreen ? settings.popupSize : Settings.POPUP_COUNT;
+                    choice = (choice + direction + Settings.POPUP_COUNT + 1) % (Settings.POPUP_COUNT + 1);
+                    settings.bottomScreen = choice < Settings.POPUP_COUNT;
+                    if (settings.bottomScreen) {
+                        settings.popupSize = choice;
+                    }
+                }
                 break;
             case ROW_FAST_FORWARD:
                 settings.fastForward = (settings.fastForward + direction + Settings.FAST_FORWARD_COUNT)

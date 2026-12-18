@@ -34,6 +34,12 @@ final class Settings {
     private static final String KEY_BOTTOM_SCREEN = "bottom_screen";
     private static final String KEY_FAST_FORWARD_TOGGLE = "fast_forward_toggle"; // 0.4 test builds
     private static final String KEY_FAST_FORWARD = "fast_forward";
+    private static final String KEY_POPUP_SIZE = "popup_size";
+
+    /** On a device with one screen, how big the bottom screen's pop-up is. */
+    static final int POPUP_FIT = 0;  // the bottom screen's own shape, full height
+    static final int POPUP_FULL = 1; // the whole screen
+    static final int POPUP_COUNT = 2;
 
     /** What R2 does. */
     static final int FAST_FORWARD_HOLD = 0;   // fast while held
@@ -45,6 +51,7 @@ final class Settings {
     int scale;
     boolean bottomScreen;
     int fastForward;
+    int popupSize;
 
     /** Game pixels across and down for a picture choice. */
     static int frameWidth(int picture) {
@@ -78,6 +85,7 @@ final class Settings {
         int oldDefault = prefs.getBoolean(KEY_FAST_FORWARD_TOGGLE, true) ? FAST_FORWARD_TOGGLE : FAST_FORWARD_HOLD;
         settings.fastForward = clamp(prefs.getInt(KEY_FAST_FORWARD, oldDefault), FAST_FORWARD_COUNT,
                 FAST_FORWARD_TOGGLE);
+        settings.popupSize = clamp(prefs.getInt(KEY_POPUP_SIZE, POPUP_FIT), POPUP_COUNT, POPUP_FIT);
         return settings;
     }
 
@@ -87,6 +95,7 @@ final class Settings {
                 .putInt(KEY_SCALE, scale)
                 .putBoolean(KEY_BOTTOM_SCREEN, bottomScreen)
                 .putInt(KEY_FAST_FORWARD, fastForward)
+                .putInt(KEY_POPUP_SIZE, popupSize)
                 .apply();
     }
 

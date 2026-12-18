@@ -153,10 +153,11 @@ public class HeartSoulActivity extends SDLActivity {
         Settings settings = Settings.load(this, size.x, size.y);
         settings.applyToEnvironment();
         bottomScreenEnabled = settings.bottomScreen;
+        boolean fullPopup = settings.popupSize == Settings.POPUP_FULL;
         running = true;
         super.onCreate(savedInstanceState);
         if (bottomScreenEnabled) {
-            modal = new BottomScreenModal(this);
+            modal = new BottomScreenModal(this, fullPopup);
             addContentView(modal, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT));
