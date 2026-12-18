@@ -13,6 +13,41 @@ Rules for this log:
 
 ---
 
+## 2026-12-18: single-screen pop-up for the bottom screen
+
+### Done
+
+- **Asked:** the owner plays on a Mangmi Air X (one screen) and wants the
+  bottom screen's tabs (map, dex, guide...) there, as a pop-up rather than a
+  screen swap.
+- `BottomScreenModal` (new): the existing `BottomScreenView` in a 5:4 panel
+  (94% of the height) over a dimmed game, added with `addContentView` over
+  SDL's layout. SDL's SurfaceView keeps the default z-order, so views draw
+  over it. A touch outside the panel closes it.
+- `HeartSoulActivity`: when `SecondScreen.find` finds no display, the pop-up
+  stands in (`singleScreen`). L2 (key `KEYCODE_BUTTON_L2` or axis
+  `AXIS_LTRIGGER`/`AXIS_BRAKE`, debounced 250 ms for controllers that send
+  both) or L3 toggles it; B, Back or Escape closes it. While open, key presses
+  and stick/hat/R2 motion are kept from SDL, but key releases and returns to
+  centre pass, so nothing is left held. The poll feeds it the same JSON as
+  the presentation. A toast names L2 on the first three single-screen
+  launches. Off with the start screen's BOTTOM SCREEN setting. Java only, no
+  game code.
+- README: a paragraph under "The bottom screen".
+- **Not compiled locally** (no JDK or Android SDK on this Mac) and not run.
+
+### Next
+
+1. Build with the Android workflow; the owner tries it on the Mangmi: L2
+   opens it, tabs by touch, B and L2 close it, the player does not move
+   while it is open, the BAG tab's icons load.
+2. If the Mangmi's L2 reaches neither path, `adb logcat` key and motion
+   events to see what it sends.
+3. Possible later: d-pad and A navigation inside the pop-up (the view is
+   touch-only now).
+
+---
+
 ## 2026-12-18: crash in NPC trades (two NULL reads)
 
 ### Done

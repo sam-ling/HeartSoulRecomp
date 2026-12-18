@@ -44,6 +44,8 @@ A status line (name, place, money, badges, play time, fast forward) and seven ta
 
 Everything comes straight from the game's own data, so it is exact for Heart & Soul, including the gym leaders whose teams depend on the order you beat them. On handhelds whose second screen runs its own launcher, such as the RG DS, the bottom screen opens over that launcher and the controller stays on the game.
 
+On a handheld with one screen, such as the Mangmi Air X, the bottom screen is a pop-up over the game. Pull **L2** (or click the left stick) to open it and use the touchscreen for the tabs. **L2**, **B** or a touch outside the panel closes it. The game keeps running underneath, and the controller does not reach it while the pop-up is open. Turning the bottom screen off on the start screen turns the pop-up off too.
+
 <p align="center">
 <img src="port/screenshots/bottom-party.png" width="32%" alt="PARTY tab">
 <img src="port/screenshots/bottom-summary.png" width="32%" alt="A Pokémon's summary">

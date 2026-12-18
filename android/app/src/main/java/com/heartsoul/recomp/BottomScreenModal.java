@@ -1,0 +1,94 @@
+package com.heartsoul.recomp;
+
+import android.content.Context;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.FrameLayout;
+
+/**
+ * The companion screen as a pop-up over the game, for a device with one
+ * display. HeartSoulActivity lays it over SDL's surface in the same window
+ * and opens and closes it from the controller; a touch on the dimmed game
+ * around the panel closes it too.
+ *
+ * The panel keeps the bottom screen's design shape (300x240) and fills as
+ * much of the display's height as it can. The game keeps running under it,
+ * since the companion view needs the game thread for its data and icons.
+ */
+final class BottomScreenModal extends FrameLayout {
+    private static final int DIM_COLOR = 0xB0000000;
+    private static final int DESIGN_WIDTH = 300;
+    private static final int DESIGN_HEIGHT = 240;
+    private static final float SCREEN_SHARE = 0.94f;
+
+    private final BottomScreenView view;
+
+    BottomScreenModal(Context context) {
+        super(context);
+        setBackgroundColor(DIM_COLOR);
+        setVisibility(GONE);
+        // Key focus must stay on SDL's surface; the activity routes keys.
+        setFocusable(false);
+        view = new BottomScreenView(context);
+        view.setFocusable(false);
+        addView(view, new FrameLayout.LayoutParams(0, 0, Gravity.CENTER));
+        setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hide();
+            }
+        });
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int width = MeasureSpec.getSize(widthMeasureSpec);
+        int height = MeasureSpec.getSize(heightMeasureSpec);
+        int panelHeight = Math.round(height * SCREEN_SHARE);
+        int panelWidth = panelHeight * DESIGN_WIDTH / DESIGN_HEIGHT;
+        int maxWidth = Math.round(width * SCREEN_SHARE);
+        if (panelWidth > maxWidth) {
+            panelWidth = maxWidth;
+            panelHeight = panelWidth * DESIGN_HEIGHT / DESIGN_WIDTH;
+        }
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) view.getLayoutParams();
+        if (params.width != panelWidth || params.height != panelHeight) {
+            params.width = panelWidth;
+            params.height = panelHeight;
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        // Touches outside the panel land here: never pass them to the game.
+        super.onTouchEvent(event);
+        return true;
+    }
+
+    boolean isOpen() {
+        return getVisibility() == VISIBLE;
+    }
+
+    void show() {
+        setVisibility(VISIBLE);
+        bringToFront();
+    }
+
+    void hide() {
+        setVisibility(GONE);
+    }
+
+    void toggle() {
+        if (isOpen()) {
+            hide();
+        } else {
+            show();
+        }
+    }
+
+    void setState(BottomScreenState state) {
+        view.setState(state);
+    }
+}

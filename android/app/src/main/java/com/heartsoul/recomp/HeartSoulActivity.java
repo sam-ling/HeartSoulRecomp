@@ -3,12 +3,19 @@ package com.heartsoul.recomp;
 import android.app.ActivityOptions;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Point;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.Display;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.ViewGroup;
+import android.widget.Toast;
 
 import org.libsdl.app.SDLActivity;
 
@@ -16,7 +23,8 @@ import org.libsdl.app.SDLActivity;
 /**
  * Runs the native game. SDL loads libmain.so and calls its SDL_main. On a
  * device with a second display, that display shows the companion screen. On
- * a device with one display the game runs as it would without any of this.
+ * a device with one display it is a pop-up over the game (BottomScreenModal),
+ * opened and closed with L2 or a left stick click.
  *
  * The companion screen is a Presentation where the display takes one (the
  * Thor). Where it does not, it is BottomScreenActivity, launched onto that
@@ -47,6 +55,22 @@ public class HeartSoulActivity extends SDLActivity {
     private boolean resumed;
 
     private static final long[] RECLAIM_DELAYS_MS = { 300, 800, 1500, 3000 };
+
+    // Single screen: the companion screen as a pop-up over the game.
+    private static final String HINT_PREFS = "hints";
+    private static final String KEY_MODAL_HINTS = "modal_hint_count";
+    private static final int MODAL_HINT_LAUNCHES = 3;
+    // Some controllers send L2 as a key and as an axis: one pull, one toggle.
+    private static final long TOGGLE_DEBOUNCE_MS = 250;
+    private static final float TRIGGER_PRESSED = 0.6f;
+    private static final float TRIGGER_RELEASED = 0.3f;
+    private static final float STICK_CENTRED = 0.2f;
+
+    private BottomScreenModal modal;
+    private boolean singleScreen;
+    private boolean modalHintShown;
+    private boolean leftTriggerDown;
+    private long lastToggleTime;
 
     private final Runnable reclaimFocusLater = new Runnable() {
         @Override
@@ -81,7 +105,9 @@ public class HeartSoulActivity extends SDLActivity {
                     handler.postDelayed(reclaimFocusLater, delay);
                 }
             }
-            Object sink = presentation != null ? presentation : activity;
+            Object sink = presentation != null ? presentation
+                    : activity != null ? activity
+                    : modal != null && modal.isOpen() ? modal : null;
             if (sink != lastSink) {
                 lastSink = sink;
                 lastJson = null;
@@ -97,8 +123,10 @@ public class HeartSoulActivity extends SDLActivity {
                         BottomScreenState state = BottomScreenState.parse(json);
                         if (presentation != null) {
                             presentation.setState(state);
-                        } else {
+                        } else if (activity != null) {
                             activity.setState(state);
+                        } else {
+                            modal.setState(state);
                         }
                     }
                 } catch (UnsatisfiedLinkError e) {
@@ -127,6 +155,12 @@ public class HeartSoulActivity extends SDLActivity {
         bottomScreenEnabled = settings.bottomScreen;
         running = true;
         super.onCreate(savedInstanceState);
+        if (bottomScreenEnabled) {
+            modal = new BottomScreenModal(this);
+            addContentView(modal, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+        }
     }
 
     @Override
@@ -180,7 +214,13 @@ public class HeartSoulActivity extends SDLActivity {
     private void showBottomScreen() {
         Display target = SecondScreen.find(this, getWindowManager().getDefaultDisplay().getDisplayId());
         if (target == null) {
-            return; // one screen
+            singleScreen = true; // one screen: the pop-up stands in
+            showModalHint();
+            return;
+        }
+        singleScreen = false;
+        if (modal != null) {
+            modal.hide();
         }
         if (target.getDisplayId() != presentationRefusedDisplay && !DebugFiles.flag(this, "force_bottom_activity")) {
             try {
@@ -225,6 +265,101 @@ public class HeartSoulActivity extends SDLActivity {
         } catch (RuntimeException e) {
             Log.w(TAG, "could not take focus back from the bottom screen", e);
         }
+    }
+
+    private boolean modalAvailable() {
+        return modal != null && singleScreen && presentation == null && BottomScreenActivity.current() == null;
+    }
+
+    private void toggleModal() {
+        long now = SystemClock.uptimeMillis();
+        if (now - lastToggleTime < TOGGLE_DEBOUNCE_MS) {
+            return;
+        }
+        lastToggleTime = now;
+        modal.toggle();
+        if (modal.isOpen()) {
+            lastJson = null; // fill it at the next poll
+        }
+    }
+
+    /** Tells a single-screen player about the pop-up, on the first few launches. */
+    private void showModalHint() {
+        if (modal == null || modalHintShown) {
+            return;
+        }
+        modalHintShown = true;
+        SharedPreferences prefs = getSharedPreferences(HINT_PREFS, MODE_PRIVATE);
+        int count = prefs.getInt(KEY_MODAL_HINTS, 0);
+        if (count >= MODAL_HINT_LAUNCHES) {
+            return;
+        }
+        prefs.edit().putInt(KEY_MODAL_HINTS, count + 1).apply();
+        Toast.makeText(this, "Pull L2 for the party, map, Pok\u00e9dex and guide", Toast.LENGTH_LONG).show();
+    }
+
+    private static boolean isToggleKey(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_BUTTON_L2 || keyCode == KeyEvent.KEYCODE_BUTTON_THUMBL;
+    }
+
+    private static boolean isCloseKey(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_BACK
+                || keyCode == KeyEvent.KEYCODE_ESCAPE;
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (modalAvailable()) {
+            int keyCode = event.getKeyCode();
+            boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+            if (isToggleKey(keyCode)) {
+                // The game has no use for L2 or L3, so they never reach it.
+                if (down && event.getRepeatCount() == 0) {
+                    toggleModal();
+                }
+                return true;
+            }
+            if (modal.isOpen() && down) {
+                // Presses stay out of the game while the pop-up is open.
+                // Releases still reach it, so a button held while opening
+                // is not left held.
+                if (isCloseKey(keyCode) && event.getRepeatCount() == 0) {
+                    modal.hide();
+                }
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (modalAvailable() && (event.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                && event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+            float trigger = Math.max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
+                    event.getAxisValue(MotionEvent.AXIS_BRAKE));
+            if (!leftTriggerDown && trigger > TRIGGER_PRESSED) {
+                leftTriggerDown = true;
+                toggleModal();
+            } else if (leftTriggerDown && trigger < TRIGGER_RELEASED) {
+                leftTriggerDown = false;
+            }
+            // Stick, d-pad hat and R2 stay out of the game while it is open,
+            // except a return to centre, so nothing is left held.
+            if (modal.isOpen() && !isCentred(event)) {
+                return true;
+            }
+        }
+        return super.dispatchGenericMotionEvent(event);
+    }
+
+    private static boolean isCentred(MotionEvent event) {
+        return Math.abs(event.getAxisValue(MotionEvent.AXIS_X)) < STICK_CENTRED
+                && Math.abs(event.getAxisValue(MotionEvent.AXIS_Y)) < STICK_CENTRED
+                && Math.abs(event.getAxisValue(MotionEvent.AXIS_HAT_X)) < STICK_CENTRED
+                && Math.abs(event.getAxisValue(MotionEvent.AXIS_HAT_Y)) < STICK_CENTRED
+                && event.getAxisValue(MotionEvent.AXIS_RTRIGGER) < STICK_CENTRED
+                && event.getAxisValue(MotionEvent.AXIS_GAS) < STICK_CENTRED;
     }
 
     private void dismissPresentation() {
