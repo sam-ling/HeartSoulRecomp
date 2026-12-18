@@ -40,7 +40,11 @@ Rules for this log:
   the name box (0x17E-0x193) and the map popup's frame (0x21D-0x23A); the
   frames it covers (0x200-0x21C) were already overwritten by the vanilla call
   and are reloaded by `LoadMessageBoxAndBorderGfx` at its end. Not compiled
-  locally (generated graphics are not in this checkout) and not run.
+  locally (generated graphics are not in this checkout).
+- **Verified on the device (2026-12-18, 0.4.6):** Jack's call over an intact
+  widescreen map (screencap), icon spinning, name box, frame and text right.
+  Save carried over from 0.4.5 (SHA-1 `7132c712...`, backup
+  `port/out/airx-save-backup-2026-12-18-v0.4.5.sav`).
 - Field BG0 tile use found on the way, for the next audit: Yes/No 0x125-0x138,
   map popup window 0x107 (GEN_3: 30 tiles) and frame 0x21D-0x23A, name box
   0x17E-0x193, message box 0x194-0x1FF, dialog and standard frames
@@ -48,10 +52,8 @@ Rules for this log:
 
 ### Next
 
-1. Build, migrate the save, and the owner waits for a call (or "similar":
-   other scripted calls use the same code) in widescreen: the map stays
-   intact, the icon spins, the frame and text look right, and messages
-   afterwards have their frames.
+1. Check that message boxes after a call still have their frames (not yet
+   reported).
 2. "Or similar": if another event garbles the map, screenshot it while it is
    up; the other Heart & Soul field windows are still unaudited against 0x240.
 
