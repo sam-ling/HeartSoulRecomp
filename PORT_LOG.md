@@ -22,7 +22,10 @@ Rules for this log:
   (`adb exec-out screencap`) showed it: the map layers were tile garbage (one
   tile repeated, scraps of real ones) while the call's window drew correctly.
   Not mosaic: only the field poison effect sets BG mosaic in the field, and it
-  resets it.
+  resets it. Full screenshots during Jack's call: the garbage covers the whole
+  widescreen map from the "......" step and changes as the text prints. After
+  the call it stays until the player takes a step (the field camera then
+  copies the intact RAM tilemap buffers back to VRAM).
 - **Cause** (`src/match_call.c`): widescreen moves BG1-3's 64x32 tilemaps to
   screenblocks 25-30 (`GetOverworldTilemapBufferSize`), so BG0's tiles (char
   base 2) must stay below 0x240, the risk noted in session 3 as "not audited
